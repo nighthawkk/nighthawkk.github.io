@@ -1,0 +1,242 @@
+---
+import { getCollection } from 'astro:content';
+import { SITE } from '../data/site';
+import '../styles/global.css';
+
+interface Props {
+  title?: string;
+  description?: string;
+}
+
+const { title = SITE.title, description = SITE.description } = Astro.props;
+
+const allPosts = (await getCollection('posts'))
+  .filter((p) => !p.data.draft)
+  .sort((a, b) => b.data.date.getTime() - a.data.date.getTime());
+
+const fallbackSearch = [
+  ...allPosts.map((p) => ({
+    id: p.id,
+    title: p.data.title,
+    code: p.data.code,
+    arch: p.data.arch,
+    folder: p.data.folder,
+    tags: p.data.tags,
+    url: `/posts/${p.id}/`,
+  })),
+  {
+    id: 'about',
+    title: `ABOUT.MD — ${SITE.handle} Profile & Focus Areas`,
+    code: 'ABOUT.MD',
+    arch: 'INFO',
+    folder: 'ROOT',
+    tags: ['About', 'PGP', 'Contact'],
+    url: '/about/',
+  },
+];
+---
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="alternate" type="application/rss+xml" title={SITE.title} href="/rss.xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div class="capsule-wrap">
+      <nav class="knurled-capsule">
+        <a class="cap-brand" href="/">
+          <span class="orange-dot"></span>
+          <span>{SITE.handle}</span>
+        </a>
+        <a class="cap-link" href="/#folders">FOLDERS</a>
+        <a class="cap-link" href="/#ide">IDE</a>
+        <a class="cap-link" href="/about/">ABOUT</a>
+        <a class="cap-link" href="/llms.txt">LLMS.TXT</a>
+        <a class="cap-link" href="/rss.xml">RSS</a>
+        <button class="cap-link" type="button" data-open-cmd>CTRL+K</button>
+        <button class="cap-link" type="button" data-open-term>CTRL+J</button>
+      </nav>
+      <div class="scroll-ticker">
+        <span>{SITE.handle} // ARCHIVE</span>
+        <div class="ticker-bar"><div class="ticker-fill" id="tickerFill"></div></div>
+        <span id="tickerPct">0%</span>
+      </div>
+    </div>
+
+    <slot />
+
+    <footer class="site-footer">
+      <span>{SITE.handle} &bull; BUILT WITH ASTRO + MDX</span>
+      <span>PGP: {SITE.pgp} &bull; <a href="/about/">about</a> &bull; <a href="/llms.txt">llms.txt</a> &bull; <a href="/rss.xml">rss.xml</a></span>
+    </footer>
+
+    <!-- Global Ctrl+K Search Modal -->
+    <div class="modal-bg" id="cmdModal">
+      <div class="modal-box">
+        <input
+          type="text"
+          class="modal-in"
+          id="cmdInput"
+          placeholder="Search writeups, folders, architectures, or ABOUT.MD..."
+        />
+        <div class="modal-res" id="cmdResults"></div>
+      </div>
+    </div>
+
+    <!-- Global Ctrl+J Interactive Terminal Drawer -->
+    <div class="term-drawer" id="termDrawer">
+      <div class="term-head">
+        <span>{SITE.handle.toLowerCase()}@repo:~$ interactive shell</span>
+        <button class="key-btn" id="closeTermBtn" type="button">Close (Esc)</button>
+      </div>
+      <div class="term-out" id="termOut">Type 'help' for commands: help, ls, open &lt;slug&gt;, whoami, pgp, clear</div>
+      <div class="term-in-row">
+        <span style="color:var(--orange);">$</span>
+        <input type="text" id="termInput" placeholder="ls | open about | whoami | clear" />
+      </div>
+    </div>
+
+    <script define:vars={{ fallbackSearch, pgpKey: SITE.pgp, handle: SITE.handle }}>
+      let searchItems = fallbackSearch;
+
+      fetch('/search-index.json')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (Array.isArray(data) && data.length) {
+            const aboutItem = fallbackSearch.find((x) => x.id === 'about');
+            searchItems = aboutItem ? [...data, aboutItem] : data;
+          }
+        })
+        .catch(() => {});
+
+      const cmdModal = document.getElementById('cmdModal');
+      const cmdInput = document.getElementById('cmdInput');
+      const cmdResults = document.getElementById('cmdResults');
+
+      function renderCmd(q) {
+        if (!cmdResults) return;
+        const term = q.trim().toLowerCase();
+        const hits = searchItems.filter(
+          (item) =>
+            item.title.toLowerCase().includes(term) ||
+            item.arch.toLowerCase().includes(term) ||
+            item.folder.toLowerCase().includes(term) ||
+            item.id.toLowerCase().includes(term) ||
+            (item.tags || []).some((t) => t.toLowerCase().includes(term))
+        );
+        cmdResults.innerHTML =
+          hits
+            .map(
+              (h) => `
+          <a class="m-item" href="${h.url}">
+            <span>${h.title}</span>
+            <small>${h.code} // ${h.arch}</small>
+          </a>
+        `
+            )
+            .join('') || '<div style="padding:10px;color:#888;font-size:12px;">No matching entries.</div>';
+      }
+
+      function openCmd() {
+        cmdModal?.classList.add('open');
+        if (cmdInput) {
+          cmdInput.value = '';
+          renderCmd('');
+          setTimeout(() => cmdInput.focus(), 20);
+        }
+      }
+
+      document.querySelectorAll('[data-open-cmd]').forEach((el) => {
+        el.addEventListener('click', openCmd);
+      });
+      cmdInput?.addEventListener('input', () => renderCmd(cmdInput.value));
+      cmdModal?.addEventListener('click', (e) => {
+        if (e.target === cmdModal) cmdModal.classList.remove('open');
+      });
+
+      // Interactive Ctrl+J Terminal
+      const termDrawer = document.getElementById('termDrawer');
+      const termOut = document.getElementById('termOut');
+      const termInput = document.getElementById('termInput');
+
+      function toggleTerm() {
+        const open = termDrawer?.classList.toggle('open');
+        if (open) setTimeout(() => termInput?.focus(), 20);
+      }
+
+      document.querySelectorAll('[data-open-term]').forEach((el) => {
+        el.addEventListener('click', toggleTerm);
+      });
+      document.getElementById('closeTermBtn')?.addEventListener('click', () => {
+        termDrawer?.classList.remove('open');
+      });
+
+      termInput?.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        const raw = termInput.value.trim();
+        termInput.value = '';
+        if (!raw || !termOut) return;
+        const cmd = raw.toLowerCase();
+        let reply = '';
+        if (cmd === 'help') {
+          reply = 'Commands: help | ls | open <slug> | whoami | pgp | clear';
+        } else if (cmd === 'ls') {
+          reply = searchItems.length
+            ? searchItems.map((p) => `${p.code.padEnd(9)} ${p.arch.padEnd(10)} ${p.id}`).join('\n')
+            : 'No published posts yet. Add .md files inside src/content/posts/.';
+        } else if (cmd === 'whoami') {
+          reply = `${handle} — Reverse Engineering, Hacking, Malware, Hardware, Tools & Systems`;
+        } else if (cmd === 'pgp') {
+          reply = `PGP Fingerprint: ${pgpKey}`;
+        } else if (cmd === 'clear') {
+          termOut.textContent = '';
+          return;
+        } else if (cmd.startsWith('open ')) {
+          const slug = cmd.slice(5).trim();
+          const match = searchItems.find((p) => p.id.toLowerCase() === slug || p.code.toLowerCase() === slug);
+          if (match) {
+            window.location.href = match.url;
+            return;
+          }
+          reply = `open: '${slug}' not found. Run 'ls' to see slugs.`;
+        } else {
+          reply = `Unknown command '${raw}'. Type 'help'.`;
+        }
+        termOut.textContent = `${termOut.textContent}\n$ ${raw}\n${reply}`.trim();
+        termOut.scrollTop = termOut.scrollHeight;
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          openCmd();
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j') {
+          e.preventDefault();
+          toggleTerm();
+        } else if (e.key === 'Escape') {
+          cmdModal?.classList.remove('open');
+          termDrawer?.classList.remove('open');
+        }
+      });
+
+      window.addEventListener('scroll', () => {
+        const max = document.documentElement.scrollHeight - window.innerHeight;
+        const pct = max > 0 ? Math.round((window.scrollY / max) * 100) : 0;
+        const fill = document.getElementById('tickerFill');
+        const label = document.getElementById('tickerPct');
+        if (fill) fill.style.width = pct + '%';
+        if (label) label.textContent = pct + '%';
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,157 @@
+---
+import { getCollection, render } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { SITE } from '../../data/site';
+
+export async function getStaticPaths() {
+  const posts = (await getCollection('posts'))
+    .filter((p) => !p.data.draft)
+    .sort((a, b) => b.data.date.getTime() - a.data.date.getTime());
+
+  return posts.map((post, idx) => ({
+    params: { slug: post.id },
+    props: {
+      post,
+      allPosts: posts,
+      prevPost: posts[idx + 1] ?? null,
+      nextPost: posts[idx - 1] ?? null,
+    },
+  }));
+}
+
+const { post, allPosts, prevPost, nextPost } = Astro.props;
+const { Content } = await render(post);
+const groups = ['REV-ENG', 'HACKING', 'MALWARE', 'HARDWARE', 'TOOLS', 'SYSTEMS'] as const;
+const rawMarkdown = `# ${post.data.title}\n\n${post.body ?? ''}`;
+---
+
+<BaseLayout title={`${post.data.title} // ${SITE.handle}`} description={post.data.description}>
+  <div class="page-shell">
+    <section class="ide-section" style="margin-top:0;">
+      <div class="ide-bezel">
+        <div class="ide-window">
+          <div class="ide-bar">
+            <span>~/nighthawk-blog/{post.data.folder}/{post.id}</span>
+            <div class="ide-shortcuts">
+              <a class="key-btn" href="/">&larr; Home</a>
+              <button class="key-btn" type="button" id="copyMdBtn">Copy as .md</button>
+              <button class="key-btn" type="button" data-open-cmd>Ctrl+K</button>
+              <button class="key-btn" type="button" data-open-term>Ctrl+J</button>
+            </div>
+          </div>
+
+          <div class="ide-grid">
+            <aside class="ide-tree">
+              <div class="tree-dir">NAVIGATION</div>
+              <a class="tree-file" href="/">
+                <span class="tree-name">&larr; INDEX / FOLDERS</span>
+                <span style="opacity:0.5;">HOME</span>
+              </a>
+              <a class="tree-file" href="/about/">
+                <span class="tree-name">ABOUT.MD</span>
+                <span style="opacity:0.5;">INFO</span>
+              </a>
+
+              {groups.map((grp) => {
+                const list = allPosts.filter((p) => p.data.folder === grp);
+                if (!list.length) return null;
+                return (
+                  <div>
+                    <div class="tree-dir">{grp}/</div>
+                    {list.map((p) => (
+                      <a class={`tree-file ${p.id === post.id ? 'active' : ''}`} href={`/posts/${p.id}/`}>
+                        <span class="tree-name">{p.id}</span>
+                        <span style="opacity:0.55;flex-shrink:0;">{p.data.arch}</span>
+                      </a>
+                    ))}
+                  </div>
+                );
+              })}
+            </aside>
+
+            <main class="ide-pane full-post" id="postPane">
+              <div class="micro-label">
+                {post.data.folder} // {post.data.code} // {post.data.arch} // {post.data.date.toISOString().slice(0, 10)} // {post.data.readTime} read
+              </div>
+              <h1>{post.data.title}</h1>
+              <p style="font-size:16.5px;color:#A1A1AA;">{post.data.description}</p>
+              <div class="tag-row">
+                {post.data.tags.map((tag) => <span class="tag-chip">{tag}</span>)}
+              </div>
+
+              <div id="articleContent">
+                <Content />
+              </div>
+
+              <div class="post-nav-foot">
+                {prevPost ? (
+                  <a class="key-btn" href={`/posts/${prevPost.id}/`}>
+                    &larr; {prevPost.data.code}: {prevPost.data.title}
+                  </a>
+                ) : (
+                  <span></span>
+                )}
+                {nextPost && (
+                  <a class="key-btn" href={`/posts/${nextPost.id}/`}>
+                    {nextPost.data.code}: {nextPost.data.title} &rarr;
+                  </a>
+                )}
+              </div>
+            </main>
+
+            <aside class="ide-minimap" id="postMinimap" title="Click to jump">
+              <div class="mm-label">MINIMAP</div>
+              {Array.from({ length: 34 }).map((_, i) => (
+                <div
+                  class={`mm-bar ${i % 9 === 2 ? 'hi' : ''}`}
+                  style={`width:${36 + ((i * 21) % 56)}%`}
+                ></div>
+              ))}
+              <div class="mm-lens" id="postLens"></div>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</BaseLayout>
+
+<script define:vars={{ rawMarkdown }}>
+  document.querySelectorAll('#articleContent pre').forEach((pre) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pre-copy-btn';
+    btn.textContent = 'Copy';
+    btn.addEventListener('click', () => {
+      const code = pre.querySelector('code')?.innerText ?? pre.innerText;
+      navigator.clipboard.writeText(code).catch(() => {});
+      btn.textContent = 'Copied!';
+      setTimeout(() => { btn.textContent = 'Copy'; }, 1300);
+    });
+    pre.appendChild(btn);
+  });
+
+  const copyMdBtn = document.getElementById('copyMdBtn');
+  copyMdBtn?.addEventListener('click', () => {
+    navigator.clipboard.writeText(rawMarkdown).catch(() => {});
+    copyMdBtn.textContent = 'Copied .md!';
+    setTimeout(() => { copyMdBtn.textContent = 'Copy as .md'; }, 1400);
+  });
+
+  const mm = document.getElementById('postMinimap');
+  const lens = document.getElementById('postLens');
+  if (mm && lens) {
+    mm.addEventListener('click', (e) => {
+      const r = mm.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+      const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      window.scrollTo({ top: ratio * max, behavior: 'smooth' });
+    });
+    window.addEventListener('scroll', () => {
+      const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      const ratio = Math.min(1, window.scrollY / max);
+      const track = Math.max(80, mm.clientHeight - 108);
+      lens.style.top = (28 + ratio * track) + 'px';
+    });
+  }
+</script>

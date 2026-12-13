@@ -1,0 +1,74 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import VellumFolders from '../components/VellumFolders.astro';
+import RepoIdeExplorer from '../components/RepoIdeExplorer.astro';
+import { SITE } from '../data/site';
+
+const posts = (await getCollection('posts'))
+  .filter((p) => !p.data.draft)
+  .sort((a, b) => b.data.date.getTime() - a.data.date.getTime());
+
+const latest = posts[0];
+const countStr = String(posts.length).padStart(2, '0');
+---
+
+<BaseLayout title={SITE.title} description={SITE.description}>
+  <div class="page-shell">
+    <!-- 50/50 Split Hero -->
+    <section class="split-hero">
+      <div class="hero-left">
+        <div class="micro-label">CONTENT ARCHITECTURE // ASTRO + MDX REPO</div>
+        <h1>THIS IS THE ACTUAL REPO.</h1>
+        <p>{SITE.description}</p>
+        <div class="hero-actions">
+          {latest ? (
+            <a class="btn-ink" href={`/posts/${latest.id}/`}>
+              Read Latest: {latest.data.code} &rarr;
+            </a>
+          ) : (
+            <a class="btn-ink" href="/about/">
+              Read About / README &rarr;
+            </a>
+          )}
+          <a class="btn-outline" href="#ide">Open IDE Explorer &darr;</a>
+        </div>
+      </div>
+
+      <div class="hero-right">
+        <div>
+          <div class="spec-line"><span>HANDLE</span><span>{SITE.handle}</span></div>
+          <div class="spec-line"><span>DISCIPLINES</span><span>{SITE.disciplines}</span></div>
+          <div class="spec-line"><span>INDEXED DOSSIERS</span><span>{countStr} MARKDOWN / MDX</span></div>
+          <div class="spec-line"><span>ENDPOINTS</span><span>/ABOUT &bull; /LLMS.TXT &bull; /RSS.XML</span></div>
+          <div class="spec-line"><span>SHORTCUTS</span><span>CTRL+K SEARCH &bull; CTRL+J SHELL</span></div>
+        </div>
+        <div style="color:var(--orange);">&gt; {SITE.statusText}</div>
+      </div>
+    </section>
+
+    <!-- ASCII Character-Dissolve Band -->
+    <div class="ascii-dissolve" aria-hidden="true">
+      <div class="glyph-row">
+        <span>0x7F454C46</span>
+        <span class="glyph-inv">REV-ENG</span>
+        <span>mov rdi, rsp</span>
+        <span>[HACKING]</span>
+        <span class="glyph-inv">MALWARE</span>
+        <span>::</span>
+        <span>0x00405420</span>
+        <span>[HARDWARE]</span>
+        <span class="glyph-inv">TOOLS</span>
+        <span>Xxh3::new()</span>
+        <span>// SYSTEMS</span>
+        <span>&lt;EOF&gt;</span>
+      </div>
+    </div>
+
+    <!-- Vellum Frosted-Glass Folder Sleeves (above IDE) -->
+    <VellumFolders posts={posts} />
+
+    <!-- Embedded Live Repo IDE Explorer -->
+    <RepoIdeExplorer posts={posts} />
+  </div>
+</BaseLayout>

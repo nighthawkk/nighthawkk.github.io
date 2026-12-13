@@ -1,0 +1,133 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { SITE } from '../data/site';
+
+const posts = (await getCollection('posts'))
+  .filter((p) => !p.data.draft)
+  .sort((a, b) => b.data.date.getTime() - a.data.date.getTime());
+
+const groups = ['REV-ENG', 'HACKING', 'MALWARE', 'HARDWARE', 'TOOLS', 'SYSTEMS'] as const;
+---
+
+<BaseLayout title={`ABOUT.MD // ${SITE.handle}`} description={`About ${SITE.handle} — ${SITE.description}`}>
+  <div class="page-shell">
+    <section class="ide-section" style="margin-top:0;">
+      <div class="ide-bezel">
+        <div class="ide-window">
+          <div class="ide-bar">
+            <span>~/nighthawk-blog/ROOT/ABOUT.MD</span>
+            <div class="ide-shortcuts">
+              <a class="key-btn" href="/">&larr; Home</a>
+              <button class="key-btn" type="button" data-open-cmd>Ctrl+K</button>
+              <button class="key-btn" type="button" data-open-term>Ctrl+J</button>
+            </div>
+          </div>
+
+          <div class="ide-grid">
+            <aside class="ide-tree">
+              <div class="tree-dir">NAVIGATION</div>
+              <a class="tree-file" href="/">
+                <span class="tree-name">&larr; INDEX / FOLDERS</span>
+                <span style="opacity:0.5;">HOME</span>
+              </a>
+              <a class="tree-file active" href="/about/">
+                <span class="tree-name">ABOUT.MD</span>
+                <span style="opacity:0.55;">INFO</span>
+              </a>
+              <a class="tree-file" href="/llms.txt">
+                <span class="tree-name">LLMS.TXT</span>
+                <span style="opacity:0.55;">SPEC</span>
+              </a>
+
+              {groups.map((grp) => {
+                const list = posts.filter((p) => p.data.folder === grp);
+                if (!list.length) return null;
+                return (
+                  <div>
+                    <div class="tree-dir">{grp}/</div>
+                    {list.map((p) => (
+                      <a class="tree-file" href={`/posts/${p.id}/`}>
+                        <span class="tree-name">{p.id}</span>
+                        <span style="opacity:0.55;flex-shrink:0;">{p.data.arch}</span>
+                      </a>
+                    ))}
+                  </div>
+                );
+              })}
+            </aside>
+
+            <main class="ide-pane full-post">
+              <div class="micro-label">ROOT // ABOUT.MD // {SITE.handle}</div>
+              <h1>About {SITE.handle}</h1>
+              <p style="font-size:16.5px;color:#A1A1AA;">{SITE.description}</p>
+              <div class="tag-row">
+                <span class="tag-chip">Reverse Engineering</span>
+                <span class="tag-chip">Hacking &amp; CTFs</span>
+                <span class="tag-chip">Malware Analysis</span>
+                <span class="tag-chip">Hardware &amp; IoT</span>
+                <span class="tag-chip">Security Tools</span>
+                <span class="tag-chip">Systems Internals</span>
+              </div>
+
+              <h2>0x0000 // Focus Areas</h2>
+              <ul>
+                <li><code>REV-ENG</code> — Binary disassembly, unpacking, and static/dynamic analysis in Ghidra, IDA, and x64dbg.</li>
+                <li><code>HACKING</code> — Offensive security research, pentesting notes, exploit primitives, and CTF write-ups.</li>
+                <li><code>MALWARE</code> — Payload deobfuscation, loader analysis, C2 extraction, and sandbox unpacking.</li>
+                <li><code>HARDWARE</code> — UART/JTAG probing, SPI flash dumping, and embedded IoT firmware emulation.</li>
+                <li><code>TOOLS</code> — Custom scripts, automation utilities, and developer/RE tooling notes.</li>
+                <li><code>SYSTEMS</code> — Linux internals, OS architecture, networking, and general engineering deep dives.</li>
+              </ul>
+
+              <h2>0x0040 // Workbench &amp; Tooling</h2>
+              <p>Primary lab stack includes Ghidra, Binary Ninja, IDA, GDB/pwndbg, Frida, QEMU, Python, Rust, and C.</p>
+
+              <h2>0x0080 // Identity &amp; Contact</h2>
+              <div class="code-pre-box">
+                <div class="code-pre-top">
+                  <span>identity_and_pgp.txt</span>
+                </div>
+                <pre>{`Handle   : ${SITE.handle}
+GitHub   : ${SITE.links.github}
+X/Twitter: ${SITE.links.x}
+PGP      : ${SITE.pgp}
+RSS      : ${SITE.url}/rss.xml`}</pre>
+              </div>
+            </main>
+
+            <aside class="ide-minimap" id="aboutMinimap" title="Click to scroll">
+              <div class="mm-label">MINIMAP</div>
+              {Array.from({ length: 30 }).map((_, i) => (
+                <div
+                  class={`mm-bar ${i % 8 === 2 ? 'hi' : ''}`}
+                  style={`width:${38 + ((i * 19) % 52)}%`}
+                ></div>
+              ))}
+              <div class="mm-lens" id="aboutLens"></div>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</BaseLayout>
+
+<script>
+  const mm = document.getElementById('aboutMinimap');
+  const lens = document.getElementById('aboutLens');
+  if (mm && lens) {
+    mm.addEventListener('click', (e) => {
+      const r = mm.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+      const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      window.scrollTo({ top: ratio * max, behavior: 'smooth' });
+    });
+    window.addEventListener('scroll', () => {
+      const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      const ratio = Math.min(1, window.scrollY / max);
+      const track = Math.max(80, mm.clientHeight - 108);
+      lens.style.top = (28 + ratio * track) + 'px';
+    });
+  }
+</script>

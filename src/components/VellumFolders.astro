@@ -1,0 +1,125 @@
+---
+import type { CollectionEntry } from 'astro:content';
+import { VELLUM_FOLDERS } from '../data/site';
+
+interface Props {
+  posts: CollectionEntry<'posts'>[];
+}
+const { posts } = Astro.props;
+---
+
+<section class="vellum-section" id="folders">
+  <div class="vellum-head">
+    <div>
+      <div class="micro-label">SCROLLTIDE #C-VELLUM // SERIES SLEEVES</div>
+      <h2>Flagship Research Folders</h2>
+    </div>
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+      <span class="vellum-hint">Hover to 3D-tilt &bull; Click sleeve to fan dossiers</span>
+      <button class="btn-outline" id="fanAllBtn" type="button">Fan All Folders</button>
+    </div>
+  </div>
+
+  <div class="folders-row" id="foldersRow">
+    {VELLUM_FOLDERS.map((folder) => {
+      const seriesPosts = posts.filter((p) => p.data.series === folder.id);
+      const cards = seriesPosts.length > 0
+        ? [
+            seriesPosts[0],
+            seriesPosts[1] ?? seriesPosts[0],
+            seriesPosts[2] ?? seriesPosts[0],
+          ].map((post, idx) => ({
+            href: `/posts/${post.id}/`,
+            code: `${idx === 2 && seriesPosts.length < 3 ? 'LATEST' : post.data.code} // ${post.data.arch}`,
+            title: post.data.title,
+            foot: 'Open writeup \u2192',
+          }))
+        : [
+            {
+              href: '/about/',
+              code: 'READY // DROP A .MD FILE',
+              title: `Add your first ${folder.name} post`,
+              foot: 'View ABOUT.MD \u2192',
+            },
+            {
+              href: '/about/',
+              code: `SERIES // ${folder.id.toUpperCase()}`,
+              title: folder.sub,
+              foot: 'Ready for MDX \u2192',
+            },
+            {
+              href: '/about/',
+              code: 'TEMPLATE // _template.md',
+              title: 'Publish from src/content/posts/',
+              foot: 'Read setup \u2192',
+            },
+          ];
+
+      return (
+        <div class={`folder-unit ${folder.theme}`} data-folder={folder.id}>
+          <div class="folder-tab-ear"></div>
+          <div class="folder-back"></div>
+
+          <div class="tucked-cards">
+            {cards.map((card) => (
+              <a class="tucked-doc" href={card.href}>
+                <span class="doc-code">{card.code}</span>
+                <span class="doc-title">{card.title}</span>
+                <span class="doc-foot">{card.foot}</span>
+              </a>
+            ))}
+          </div>
+
+          <div class="folder-front">
+            <div class="sleeve-top">
+              <span class="sleeve-badge">{folder.badge}</span>
+              <span class="sleeve-badge">{seriesPosts.length} {seriesPosts.length === 1 ? 'POST' : 'POSTS'}</span>
+            </div>
+            <div>
+              <div class="sleeve-name">{folder.name}</div>
+              <div class="sleeve-sub">{folder.sub}</div>
+            </div>
+          </div>
+        </div>
+      );
+    })}
+  </div>
+</section>
+
+<script>
+  const foldersRow = document.getElementById('foldersRow');
+  const fanAllBtn = document.getElementById('fanAllBtn');
+
+  if (foldersRow) {
+    foldersRow.querySelectorAll('.folder-unit').forEach((unit) => {
+      const el = unit as HTMLElement;
+      el.addEventListener('pointermove', (e) => {
+        const r = el.getBoundingClientRect();
+        const dx = ((e.clientX - r.left) / r.width - 0.5) * 8;
+        const dy = ((e.clientY - r.top) / r.height - 0.5) * -8;
+        el.style.transform = `rotateX(${dy}deg) rotateY(${dx}deg)`;
+      });
+      el.addEventListener('pointerleave', () => {
+        el.style.transform = '';
+      });
+      el.addEventListener('click', (e) => {
+        const target = e.target as HTMLElement;
+        const docLink = target.closest('.tucked-doc');
+        if (docLink && el.classList.contains('fanned')) {
+          return;
+        }
+        e.preventDefault();
+        el.classList.toggle('fanned');
+      });
+    });
+  }
+
+  if (fanAllBtn && foldersRow) {
+    fanAllBtn.addEventListener('click', () => {
+      const units = Array.from(foldersRow.querySelectorAll('.folder-unit'));
+      const allFanned = units.every((u) => u.classList.contains('fanned'));
+      units.forEach((u) => u.classList.toggle('fanned', !allFanned));
+      fanAllBtn.textContent = allFanned ? 'Fan All Folders' : 'Tuck All Folders';
+    });
+  }
+</script>
