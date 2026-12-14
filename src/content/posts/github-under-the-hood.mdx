@@ -1,0 +1,119 @@
+---
+title: "GitHub Under the Hood: Spokes, Packfiles, Fork Networks & Blackbird"
+description: "Tracing what actually happens on git push—from Babeld routing and 3-replica quorum storage to Git alternates, dangling commits, and Rust n-gram search."
+date: 2026-12-14
+folder: "SYSTEMS"
+series: "tools-sys"
+arch: "DIST-SYS"
+code: "DOC-001"
+readTime: "12 min"
+tags: ["Git", "GitHub", "Internals", "Distributed Systems", "Security"]
+draft: false
+snippet: |
+  git push origin main
+    ├─► Babeld       (SSH/HTTP terminate -> auth + shard lookup)
+    ├─► Ref-CAS      (acquire ref lock, update refs/heads/main)
+    ├─► Spokes       (2/3 majority quorum across local NVMe nodes)
+    └─► Pack/MIDX    (delta-compressed objects + reachability bitmaps)
+---
+import Callout from '../../components/Callout.astro';
+
+When you run `git push`, Git feels like a plain file server sitting behind an SSH or HTTPS endpoint. At GitHub's scale—hundreds of millions of repositories, massive monorepos, and thousands of concurrent CI runners—a single NAS or block-replicated disk array falls over immediately.
+
+Under the hood, GitHub treats **Git primitives themselves as a distributed systems architecture**: custom L7 Git routing (`Babeld`), application-layer quorum replication (`Spokes`), shared object-store fork networks (`alternates`), and a Rust n-gram code search engine (`Blackbird`).
+
+## 0x0000 // Tracing a `git push` Across the Wire
+
+Before a single byte of your commit hits disk, your client negotiates capabilities using Git's length-prefixed `pkt-line` framing over SSH (`git-receive-pack`) or Smart HTTP (`POST /<owner>/<repo>.git/git-receive-pack`).
+
+Instead of terminating SSH or HTTPS inside a monolithic Rails app, edge traffic hits **Babeld**—GitHub's custom Go-based Git routing and proxy layer:
+
+```text
+git push origin main
+   │
+   ▼
+[ Edge LB ] ──► [ Babeld (SSH / Smart HTTP Proxy) ]
+                    │
+                    ├─ 1. Authenticate key / token via internal API
+                    ├─ 2. Resolve repository shard & healthy replicas
+                    └─ 3. Stream pkt-line packfile to Spokes coordinator
+```
+
+In **Git Protocol v2** (used heavily on `clone`/`fetch`), reference advertisement is skipped until the client asks for specific `refs/heads/*` or `refs/tags/*` prefixes using `ls-refs`. That single change eliminates megabytes of wasted ref-list bandwidth on repositories with tens of thousands of branches or PR refs.
+
+## 0x0040 // Spokes (DGit) & Project Rubicon: Git as a Distributed Database
+
+Standard network filesystems (NFS) struggle with Git's workload: tiny random reads across packed indexes mixed with bursty `fsync` writes during pushes. GitHub solved this by building **Spokes** (originally called *DGit*, Distributed Git).
+
+* **Application-Layer Replication:** Rather than mirroring raw disk blocks, Spokes stores standard bare Git repositories on **local NVMe/SSD drives** across independent file servers.
+* **Three Replicas & Majority Quorum:** Every repository maintains at least **three replicas** across physically separated racks/availability zones. A `git push` must acquire a distributed lock and succeed on a strict majority (**2 of 3 replicas**) using a two-phase commit before your terminal prints `main -> main`.
+* **N×N Self-Healing:** If a storage host dies, Spokes detects under-replicated repositories and streams missing objects in parallel across healthy peers to restore the replication factor automatically.
+
+To handle extreme write contention (like massive monorepos or fleets of automated agents pushing simultaneously), GitHub's **Project Rubicon** decoupled mutable reference updates (`refs/`) from immutable Git object writes. A consensus-backed log service (**Ref-CAS**) coordinates compare-and-swap reference locks at high velocity, while immutable packfile objects scale independently.
+
+<Callout label="SYSTEMS INSIGHT">
+  Decoupling <code>refs/</code> (small, mutable pointers requiring strict consensus) from <code>objects/</code> (immutable, content-addressed blobs/trees/commits) is why Git scales horizontally without turning into a traditional ACID SQL cluster.
+</Callout>
+
+## 0x0080 // Storage Internals: Objects, Packfiles, MIDX & Reachability Bitmaps
+
+Inside each replica's `.git/objects/` directory, Git stores four content-addressed object types (`blob`, `tree`, `commit`, `tag`) compressed with zlib.
+
+1. **Loose Objects vs. Packfiles:** Individual loose files are only temporary. Git packs objects into `.pack` archives using **delta compression** (storing only binary diffs between similar file revisions) paired with `.idx` binary-search lookup tables.
+2. **Multi-Pack-Index (`MIDX`):** As repositories accumulate dozens of `.pack` files from frequent pushes, looking up an object ID across every `.idx` file adds `O(num_packs * log N)` overhead. A `multi-pack-index` merges all pack indexes into one flat lookup structure.
+3. **Reachability Bitmaps (`.bitmap`) & `commit-graph`:** When you `git clone`, the server must answer *"which objects are reachable from `HEAD`?"* Traversing millions of commit/tree pointers live would burn CPU. Precomputed EWAH-compressed `.bitmap` files turn graph reachability into bitwise `OR`/`ANDNOT` operations, serving clones in milliseconds.
+
+## 0x00C0 // Shared Fork Networks & The "Deleted Commit" Security Quirk
+
+When someone forks a public repository with 100,000 objects, GitHub does **not** duplicate those objects 100,000 times on disk.
+
+Instead, every repository in a fork tree points its `objects/info/alternates` file to a single shared parent object store (`network.git`):
+
+```text
+upstream/repo.git/objects/info/alternates  ──┐
+fork-A/repo.git/objects/info/alternates    ──┼──► network.git/objects/
+fork-B/repo.git/objects/info/alternates    ──┘
+```
+
+Your fork only stores *new* objects unique to your branch; everything else resolves seamlessly through the shared alternate store.
+
+<Callout label="SECURITY IMPLICATION">
+  Because objects live in a shared content-addressed pool and GitHub avoids aggressive live garbage collection on active fork networks, <strong>force-pushing over a leaked API key or deleting a branch does not immediately erase the commit object</strong>. Anyone who knows (or scrapes from public events/forks) the commit SHA can often still fetch `github.com/&lt;owner&gt;/&lt;repo&gt;/commit/&lt;sha&gt;` until caches expire or Support purges the network. Always <strong>revoke and rotate</strong> leaked credentials first—rewriting Git history alone is never enough.
+</Callout>
+
+## 0x0100 // Blackbird: Rust N-Gram Code Search at Scale
+
+General-purpose text engines (like Lucene/Elasticsearch) tokenize around natural-language words and stem suffixes—which breaks horribly on source code queries like `ptr->vtable`, `0x405420`, or snake_case fragments.
+
+GitHub built **Blackbird** from scratch in **Rust** specifically for source code:
+
+* **N-Gram Sharding & Exact Symbols:** Files are indexed as overlapping character n-grams rather than stemmed English words, enabling fast substring, punctuation, and regex searches across billions of files.
+* **Content-Hash Deduplication:** Forks and vendored libraries repeat the same files millions of times. Blackbird indexes unique blob hashes once and maps them back to repository pointers, slashing index size.
+* **Query-Time ACL Compilation:** Every search must respect private repo permissions. Blackbird compiles repository authorization scopes directly into the search query AST (effectively intersecting hits against `RepoIDs(...) OR PublicRepo()`) so unauthorized snippets never leave the index shard.
+
+## 0x0140 // GitHub Actions Isolation & CI/CD Attack Surface
+
+Every workflow run on GitHub-hosted runners spins up an **ephemeral single-use virtual machine** that is destroyed immediately after the job exits, preventing cross-build disk persistence. Authentication relies on a short-lived, workflow-scoped `GITHUB_TOKEN` (and optional OIDC JWTs for keyless cloud auth to AWS/GCP/Azure).
+
+From an offensive and defensive auditing standpoint, two design boundaries matter most:
+
+* **`pull_request_target` vs. `pull_request`:** `pull_request_target` runs in the context of the *base* repository with access to secrets and write tokens. Checking out untrusted fork PR code (`actions/checkout` with `ref: ${{ github.event.pull_request.head.sha }}`) inside a `pull_request_target` workflow is one of the most common CI/CD RCE & secret-exfiltration bugs in open-source repos.
+* **Self-Hosted Runners:** Unlike ephemeral hosted VMs, self-hosted runners reuse host state across jobs unless explicitly containerized/ephemeral—never attach them to public repositories where anyone can open a PR.
+
+## 0x0180 // Dissecting Git Yourself (Hands-On Commands)
+
+You can inspect many of these exact wire and storage primitives locally on any Git repository:
+
+```bash
+# 1. Watch raw Protocol v2 pkt-line frames during ls-remote
+GIT_TRACE_PACKET=1 git ls-remote https://github.com/nighthawkk/nighthawkk.github.io.git
+
+# 2. Inspect raw object type, tree, and parent pointers
+git cat-file -p HEAD
+
+# 3. Inspect delta chains and sizes inside a local packfile
+git verify-pack -v .git/objects/pack/*.idx | head -n 20
+
+# 4. Check if your repo uses alternates or a commit-graph / MIDX
+ls -la .git/objects/info/
+```
