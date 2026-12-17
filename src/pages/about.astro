@@ -96,9 +96,9 @@ RSS      : ${SITE.url}/rss.xml`}</pre>
               </div>
             </main>
 
-            <aside class="ide-minimap" id="aboutMinimap" title="Click to scroll">
+            <aside class="ide-minimap sticky-minimap" id="aboutMinimap" title="Click or drag to scroll">
               <div class="mm-label">MINIMAP</div>
-              {Array.from({ length: 30 }).map((_, i) => (
+              {Array.from({ length: 64 }).map((_, i) => (
                 <div
                   class={`mm-bar ${i % 8 === 2 ? 'hi' : ''}`}
                   style={`width:${38 + ((i * 19) % 52)}%`}
@@ -114,20 +114,11 @@ RSS      : ${SITE.url}/rss.xml`}</pre>
 </BaseLayout>
 
 <script>
-  const mm = document.getElementById('aboutMinimap');
-  const lens = document.getElementById('aboutLens');
-  if (mm && lens) {
-    mm.addEventListener('click', (e) => {
-      const r = mm.getBoundingClientRect();
-      const ratio = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
-      const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-      window.scrollTo({ top: ratio * max, behavior: 'smooth' });
-    });
-    window.addEventListener('scroll', () => {
-      const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      const ratio = Math.min(1, window.scrollY / max);
-      const track = Math.max(80, mm.clientHeight - 108);
-      lens.style.top = (28 + ratio * track) + 'px';
-    });
-  }
+  import { bindMinimap } from '../scripts/minimap';
+
+  bindMinimap(
+    document.getElementById('aboutMinimap'),
+    document.getElementById('aboutLens'),
+    window
+  );
 </script>

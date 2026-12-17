@@ -136,7 +136,7 @@ const initialIsVirtual = initial.id.startsWith('__');
           </div>
         </main>
 
-        <aside class="ide-minimap" id="ideMinimap" title="Click to scroll pane">
+        <aside class="ide-minimap" id="ideMinimap" title="Click or drag to scroll">
           <div class="mm-label">MINIMAP</div>
           {Array.from({ length: 30 }).map((_, i) => (
             <div
@@ -192,7 +192,10 @@ const initialIsVirtual = initial.id.startsWith('__');
       paneReadBtn.setAttribute('href', doc.href);
       paneReadBtn.textContent = isVirtual ? `Open ${doc.code} →` : 'Read Full Write-Up →';
     }
-    if (pane) pane.scrollTop = 0;
+    if (pane) {
+      pane.scrollTop = 0;
+      pane.dispatchEvent(new Event('minimap:sync'));
+    }
   }
 
   tree?.querySelectorAll('.tree-file').forEach((btn) => {
@@ -207,17 +210,14 @@ const initialIsVirtual = initial.id.startsWith('__');
     copyBtn.textContent = 'Copied!';
     setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1300);
   });
+</script>
 
-  if (minimap && pane && lens) {
-    minimap.addEventListener('click', (e) => {
-      const r = minimap.getBoundingClientRect();
-      const ratio = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
-      pane.scrollTop = ratio * Math.max(0, pane.scrollHeight - pane.clientHeight);
-    });
-    pane.addEventListener('scroll', () => {
-      const max = Math.max(1, pane.scrollHeight - pane.clientHeight);
-      const ratio = pane.scrollTop / max;
-      lens.style.top = (28 + ratio * 340) + 'px';
-    });
-  }
+<script>
+  import { bindMinimap } from '../scripts/minimap';
+
+  bindMinimap(
+    document.getElementById('ideMinimap'),
+    document.getElementById('mmLens'),
+    document.getElementById('idePane')
+  );
 </script>
