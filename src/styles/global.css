@@ -435,6 +435,50 @@ a { color: inherit; }
   padding: 2px 6px;
   border-radius: 4px;
 }
+.ide-pane h3 {
+  color: #F4F4F5;
+  font-size: 16.5px;
+  margin: 22px 0 8px;
+  letter-spacing: -0.01em;
+}
+.ide-pane a {
+  color: var(--orange);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ide-pane a:hover { color: #FDBA74; }
+.ide-pane img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 18px 0 8px;
+  border-radius: 6px;
+  border: 1px solid #2D2D2D;
+  background: #FFFFFF;
+}
+.ide-pane table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 18px 0;
+  font-size: 13px;
+  line-height: 1.48;
+  display: block;
+  overflow-x: auto;
+}
+.ide-pane th, .ide-pane td {
+  border: 1px solid #2D2D2D;
+  padding: 7px 10px;
+  text-align: left;
+  color: #D4D0C8;
+}
+.ide-pane th {
+  background: #141416;
+  color: #FFFFFF;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.ide-pane tr:nth-child(even) td { background: rgba(255, 255, 255, 0.02); }
 
 /* Shiki & Code Blocks inside IDE */
 .code-pre-box, .ide-pane pre.astro-code {

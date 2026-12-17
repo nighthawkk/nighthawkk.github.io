@@ -1,0 +1,137 @@
+---
+title: "The Illusion of Visual Erasure: Breaking Blur, Pixelation, Highlighters, PDFs & Chat Redaction"
+description: "Empirical teardown of six visual redaction myths across live desktop tools, pinned open-source codebases, 15 Windows/Android/iOS/Discord/WhatsApp captures, lossy codecs, and multi-font corpora."
+date: 2026-12-17
+folder: "HACKING"
+series: "hacking-hw"
+arch: "FORENSICS"
+code: "DOC-002"
+readTime: "14 min"
+tags: ["Redaction", "Signal Processing", "PDF Security", "aCropalypse", "Side-Channels", "Forensics"]
+draft: false
+snippet: |
+  redaction_audit.py capture.pdf
+    ├─► Edge /Ink     (100% text intact + local TZ/UUID)
+    ├─► iOS /Stamp    (empty /C array -> caught via /AP render)
+    ├─► WhatsApp JPG  (97.6% Ink F1 + 100% 8x8 Depix, diff=0)
+    └─► Tight Boxes   (129 px gap -> 5.16 bits, 97.2% elim)
+---
+import Callout from '../../components/Callout.astro';
+
+People blur API keys in bug reports, pixelate usernames in screenshots, swipe a dark highlighter over phone numbers on their phone, draw black rectangles on PDFs, or crop out the bottom half of a capture and ship it. Every one of those habits treats **human illegibility** as **mathematical erasure**.
+
+Those two properties have almost nothing in common.
+
+Over the past week, I built **Track 01** of [`nothing-is-safe`](https://github.com/nighthawkk/nothing-is-safe): a reproducible suite of six deterministic redaction-reversal PoCs, an empirical audit of 8 live desktop and PDF utilities, a pinned source audit of 6 open-source tools, 15 end-to-end captures from real Windows, Android, iOS, Discord, and WhatsApp pipelines, a 7-codec JPEG/WebP compression matrix, a 6-font by 3-entity (`N=1,000`) vector-versus-raster width-oracle corpus, a live browser workbench, and a defensive pre-publication CLI gate (`redaction_audit.py`).
+
+<Callout label="ARTIFACT LINKS">
+  Read the full 10-page whitepaper (<a href="https://nighthawkk.github.io/nothing-is-safe/paper.pdf" target="_blank" rel="noopener">Camera-Ready PDF</a> · <a href="https://github.com/nighthawkk/nothing-is-safe/releases/tag/v1.0.0-track01" target="_blank" rel="noopener">GitHub Release v1.0.0-track01</a>), run the attacks live in your browser on the <a href="https://nighthawkk.github.io/nothing-is-safe/" target="_blank" rel="noopener">Interactive Workbench</a>, or clone the full code and dataset at <a href="https://github.com/nighthawkk/nothing-is-safe" target="_blank" rel="noopener">github.com/nighthawkk/nothing-is-safe</a>. All fixtures and captures use strictly synthetic data.
+</Callout>
+
+## 0x0000 // Three Architectural Layers Where Visual Redaction Breaks
+
+Define a redaction mechanism $R(X)$ as $\epsilon$-irreversible over a sensitive region $S$ only when the conditional mutual information $I(S; R(X) \mid X \setminus S) \le \epsilon$. Real redaction workflows violate that bound at three distinct layers:
+
+```text
+Layer 1: Signal-Preserving Filters
+  └─ Swirl (bijective warp), Gaussian blur (linear convolution), Pixelation (box mean)
+
+Layer 2: Leaky Overlay & Geometry Channels
+  └─ PDF vector/annotation overlays, 8-bit alpha markers (<100%), proportional font width
+
+Layer 3: Container Persistence
+  └─ Trailing DEFLATE streams past PNG IEND (aCropalypse), oFFs/caNv chunks, EXIF thumbs
+```
+
+![Six synthetic visual redaction attacks: original, naive redaction, and mathematical recovery](/images/track01/fig1_visual_showcase.png)
+
+*Figure 1: Side-by-side synthetic teardown across all six redaction failure modes in Track 01.*
+
+## 0x0040 // Layer 1: Blur, Pixelation, Swirl & GIMP's Linear-RGB Surprise
+
+Deterministic image filters preserve far more mutual information than human eyes perceive:
+
+- **Polar swirl (`theta' = theta + s(1 - r/R)^2`):** Radius is invariant under angular rotation, making the warp analytically invertible (`-s`). Optimizing a gradient axis-alignment objective recovers unknown strength `s` within `0.018` radians and restores `>= 28.66 dB` PSNR blind across `s in [0.5, 4.0]`.
+- **Gaussian blur (`sigma` up to `7.0 px`):** Convolution is linear over glyph ink masks. Precomputing blurred glyph templates and running left-to-right beam search (`W=12`) recovers **100.0%** of characters (100% exact 8-character tokens) up to `sigma = 5.0 px`, and still hits **95.0%** character accuracy at `sigma = 7.0 px`.
+- **Mosaic pixelation (Depix):** Computing 1D boundary-jump profiles detects block size `b` and arbitrary sub-block phase `(ox, oy)` with **100%** accuracy across 70 synthetic strips. Block-sum beam decoding recovers **100.0%** up to `b = 10 px` and **93.8%** at `b = 14 px`.
+
+Moving from Python PoCs to real desktop binaries surfaced an unexpected color-space catch in **GIMP 2.10.36**. Running naive sRGB Depix on a GIMP `gegl:pixelize` (`8x8`) strip collapsed to **18.75%** character accuracy (0% exact tokens). Why? GEGL executes `gegl:pixelize` and translucent layer compositing in **linear RGB light** rather than uint8 sRGB, shifting half-ink blocks upward by roughly 45 uint8 levels. Passing candidate glyph templates through the IEC 61966-2-1 sRGB-to-linear transfer function before block averaging immediately restored **100.0% character and 100% exact token recovery**.
+
+A pinned source audit across six open-source screenshot and PDF projects confirmed the same split between linear filters and structurally safe defaults:
+
+| Tool | Pinned Commit | Default Mechanism | Beam Char Acc | Verdict |
+| :--- | :--- | :--- | ---: | :--- |
+| ImageMagick 6.9.12 | Live CLI | `-gaussian-blur 0x3` / `-scale 8x8` | 100.00% | FAIL |
+| GIMP 2.10.36 | Live Script-Fu | `gegl:pixelize` (linear RGB) / Gauss 9 px | 100.00% | FAIL |
+| ShareX | `9a806cad` | `PixelateAnnotation` (`Amount=10`, Skia Linear/Nearest) | 98.75% | FAIL |
+| ksnip / kImageAnnotator | `4bd6c3af` | 4-pass separable IIR blur (`factor=10`, `alpha=11`) | 82.50% | FAIL |
+| Mozilla PDF.js | `79cabe36` | Ink/highlight annotation layer over intact PDF text | 100% text | FAIL |
+| Flameshot | `b7919345` | `useInsecurePixelate=false` (`mt19937(42)` + 1-px outer fringe) | 3.75% | PASS (chance) |
+
+![Live desktop tools and pinned open-source algorithm attack curves](/images/track01/fig6_realworld_tool_matrix.png)
+
+*Figure 2: Recovered character accuracy across live tools and upstream OSS filter ports compared against Flameshot's default outer-fringe noise control.*
+
+## 0x0080 // Layer 2 & 3 on Real Devices: 15 Live OS & Chat Captures
+
+Headless Linux tests only cover part of the real world. To measure closed-source consumer tools directly, I built synthetic calibration templates and four pre-baked chat probes (`probe_chat_highlighter.png`, `probe_chat_pixelated_8px.png`, `probe_chat_acropalypse.png`, and `probe_chat_exif_thumb.jpg`), ran them manually through **Windows**, **Android**, **iOS**, **Discord**, and **WhatsApp (Standard)**, and audited all 15 exported artifacts.
+
+| Platform / App | Tested Workflow / Probe | Export Output | Measured Forensic Result | Verdict |
+| :--- | :--- | :--- | :--- | :--- |
+| Microsoft Edge (Win) | PDF Draw (`/Ink` + incr save) | 13,102 B PDF | 100% text under `/Ink`; local TZ/UUID | FAIL (overlay) |
+| Windows Snipping Tool | Filled black shape (tight box) | 42,408 B PNG | `Delta=0`; 129 px gap: 97.20% elim (5.16 b) | Width leak |
+| Windows Photos | In-place crop above Y=300 | 34,275 B PNG | 0 trailing B; 0 metadata chunks | PASS (patched) |
+| Android Markup | Freehand black pen (tight) | 56,031 B JPG | Opaque core; 129 px gap: 97.20% elim (5.16 b) | Width leak |
+| Android Photos | Crop above Y=300 | 39,362 B JPG | 0 trailing EOI B; 0 EXIF/thumb | PASS (patched) |
+| iOS Files PDF Markup | PencilKit `/Stamp` (`/AP` + `/PPK`) | 57,344 B PDF | 100% text (3/3); empty `/C` bypassed v1 check | FAIL (`/AP` check) |
+| iOS Photos Markup | Black highlighter (3 passes) | 54,723 B JPG | Core `med=0`; feathered edge `max=36`/`24` | Edge leak |
+| Discord (Desktop/Web) | 95%/98% marker & 8x8 pixel | PNG re-encode | 95%: 100.0%, 98%: 94.3% F1; Depix 100% | FAIL (pixel) |
+| Discord (Desktop/Web) | aCropalypse & EXIF thumb | PNG / JPG | 143 KiB trailer -> 0 B; 160x120 thumb stripped | PASS (container) |
+| WhatsApp (Standard) | 95%/98% marker & 8x8 pixel | JPEG (`Q~90`) | 95%: 97.6%, 98%: 89.3% F1; Depix 100% (`diff=0`) | FAIL (pixel) |
+| WhatsApp (Standard) | aCropalypse & EXIF thumb | JPEG transcode | 143 KiB trailer -> 0 B; 160x120 thumb stripped | PASS (container) |
+
+Three real-world findings stood out immediately:
+
+1. **iOS Quartz `/Stamp` PDFs bypass naive color-array auditors.** Both Microsoft Edge PDF Draw (incremental `/Ink` annotation + local timezone/timestamp/UUID) and iOS Files PDF Markup left **100%** of hidden text verbatim in the PDF text layer. Worse, iOS Quartz PDFContext stores PencilKit strokes as a `/Subtype /Stamp` annotation with an **empty color array (`/C=[]`)**, drawing dark ink exclusively inside an `/AP` Form XObject alongside `/AAPL:AKExtras` (`/PPK`). Our first PDF auditor missed it completely until we added `/AP` pixmap rendering (`_annot_has_dark_appearance`), which immediately recovered `SYNTH-TOK-7741-B9E2` and `maya.patel@acme-synth.example`.
+2. **WhatsApp JPEG compression cleans containers but fails pixel privacy.** Both Discord and WhatsApp re-encoded uploads, stripping all 143,118 trailing *aCropalypse* bytes and the 160x120 EXIF thumbnail. Yet WhatsApp Standard JPEG (`Q~90`, `q0[0]=3`) preserved **97.6% / 89.3%** 6-px eroded Interior Ink F1 on our 95%/98% translucent highlighter probe (both tokens cleanly human-readable after contrast stretching) and **0 pixel difference** on 8x8 pixelation (**100.0%** exact Depix recovery of `K7M4-P9R2`). Because 8x8 mosaic blocks align exactly with JPEG's 8x8 DCT grid, every block has zero AC energy and survives quantization untouched.
+3. **100%-opaque boxes still leak 5.16 to 8.59 bits of identity.** Windows Photos and Android Photos crops confirmed post-CVE-2023-21036/28303 hardening, and 3 overlapping iOS black highlighter passes saturated the stroke core (`median=0`) while leaving feathered endcaps (`max=36` on `S`, `24` on `7`). Even when Windows Snipping Tool filled shapes and freehand Android pen strokes zeroed the interior pixels completely, leaving surrounding proportional text intact preserved the exact `129 px` anchor gap, eliminating **97.20%** of 1,000 synthetic names (`28` surviving matches, **5.16 bits** leaked, true target inside the exact set).
+
+![Lossy JPEG and WebP codec survival matrix across highlighter opacity, blur, and Depix](/images/track01/fig7_compression_heatmaps.png)
+
+*Figure 3: Controlled 7-codec JPEG/WebP resilience matrix showing the 6-px eroded Interior Ink F1 cutoff (`alpha >= 99.5%`), blur beam invariance, and compression-tolerant Depix recovery.*
+
+## 0x00C0 // Multi-Font Width Oracles (`N=1,000`) & Vector vs. Raster Leakage
+
+Testing 6 system fonts (`Carlito`, `Caladea`, `Roboto`, `Liberation Sans`, `Liberation Serif`, `DejaVu Sans`) across 3 synthetic corpora of `N=1,000` records (`H0 = 9.966 bits`: full names, `.example` emails, and date/case IDs) shows that vector PDFs compiled at 11 pt and redacted with PyMuPDF `apply_redactions()` leak up to **8.59 bits** at `±0.05 pt` precision (2.97 to 3.97 mean candidates left out of 1,000). On `dates_ids`, tabular numerals equalize widths in sans-serif fonts (`4.01-5.01 bits`), whereas proportional digit spacing in `Caladea` preserves **8.03 bits** (4.40 mean matches).
+
+Replacing tight variable boxes with a constant full-line bar breaks the coupling between secret text and surrounding anchor glyphs, collapsing leaked entropy to **0.00 bits** across all 18 font-entity pairs.
+
+![Multi-font width oracle entropy leakage across 6 real system fonts and 3 entity types](/images/track01/fig8_multifont_corpus_leakage.png)
+
+*Figure 4: Mean leaked entropy across 6 system fonts (vector 11 pt PDF vs. raster 22 pt PNG vs. constant full-line bars) and monotonic raster size scaling from 11 pt to 22 pt.*
+
+## 0x0100 // How We Evolve: Five Rules & Automated Pre-Publication Gate
+
+Fixing visual redaction means replacing perceptual guesswork with structural checks enforced before files leave your machine:
+
+1. **R1: Excise, Never Filter.** Replace sensitive pixels with uniform opaque color or fresh CSPRNG noise over padded bounds. Never use blur, pixelation, linear-light mosaics, IIR filters, or swirl.
+2. **R2: Enforce 100% Opacity & Fixed-Width Bars.** Ban translucent brushes across sRGB and linear-RGB stacks; mask proportional text using constant full-line bars whose right anchor never shifts with secret length.
+3. **R3: Strip PDF Text, Image XObjects & History.** Physically remove vector spans, covered embedded images (`PDF_REDACT_IMAGE_PIXELS`), XMP/Info metadata, and incremental history rather than stacking `/Ink` annotations, PencilKit `/Stamp` overlays, or `saveIncr()` updates.
+4. **R4: Fresh-Buffer Container Re-encoding.** Serialize cropped or redacted PNG, JPEG, and WebP outputs into newly allocated buffers, stripping `oFFs`/`caNv` virtual-canvas chunks, EXIF/XMP blocks, and every byte past EOF.
+5. **R5: Gate Exports Automatically.** Run `redaction_audit.py` in CI or pre-publish hooks (exit code `1` on leaks):
+
+```bash
+# Audit any PNG, JPEG, WebP, or PDF (including /AP PDF annotations, caNv/oFFs, WebP trailers)
+python3 01-visual-redaction/auditor/redaction_audit.py path/to/capture.pdf
+
+# Apply provably safe full-line opaque redaction + fresh clean PNG serialization
+python3 01-visual-redaction/auditor/redaction_audit.py input.png \
+  --safe-redact-box 160,35,450,82 --out clean.png
+
+# Reproduce all 14 automated verification checks (including all 15 live captures)
+python3 -m pytest -v 01-visual-redaction/tests/test_track1.py
+```
+
+<Callout label="NEXT IN NOTHING IS SAFE">
+  Track 01 is now live with full code, paper PDFs, 15 device/chat captures, and the <a href="https://nighthawkk.github.io/nothing-is-safe/" target="_blank" rel="noopener">browser workbench</a>. Up next: <strong>Track 02 (Crypto, Hashing &amp; Traffic)</strong>, reversing unsalted PII SHA-256 hashes, cloning Python <code>MT19937</code> and V8 <code>xorshift128+</code> PRNG state, and exploiting TLS length and timing oracles.
+</Callout>
