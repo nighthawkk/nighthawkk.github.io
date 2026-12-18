@@ -77,6 +77,7 @@
 html {
   scroll-behavior: smooth;
   background: var(--bg);
+  overflow-x: clip;
 }
 
 body {
@@ -89,6 +90,7 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  overflow-x: clip;
 }
 
 a {
@@ -1415,6 +1417,179 @@ button {
   margin-top: 2px;
 }
 
+/* Mobile Navigation & Article Reader Helpers (hidden on desktop) */
+.masthead-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mobile-only,
+.mobile-nav-drawer,
+.mobile-article-bar,
+.mobile-toc {
+  display: none;
+}
+
+.mobile-action-btn {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  padding: 6px 10px;
+  min-height: 36px;
+  border-radius: 4px;
+  border: 1px solid var(--rule-strong);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+  align-items: center;
+  justify-content: center;
+}
+
+.mobile-action-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.mobile-nav-drawer.open {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--rule);
+  background: var(--surface);
+  padding: 6px 12px 12px;
+}
+
+.mobile-nav-item {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 8px;
+  border: none;
+  border-bottom: 1px solid var(--rule);
+  background: none;
+  color: var(--ink);
+  text-decoration: none;
+  text-align: left;
+  font-family: var(--mono);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.mobile-nav-item:last-child {
+  border-bottom: none;
+}
+
+.mobile-nav-item.active,
+.mobile-nav-item:hover {
+  color: var(--accent);
+}
+
+.mobile-article-bar {
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.mobile-article-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.mobile-toc {
+  margin-bottom: 24px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.mobile-toc summary {
+  padding: 12px 14px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink);
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.mobile-toc summary::-webkit-details-marker {
+  display: none;
+}
+
+.mobile-toc summary::after {
+  content: '+';
+  color: var(--accent);
+  font-size: 15px;
+  line-height: 1;
+}
+
+.mobile-toc[open] summary::after {
+  content: '−';
+}
+
+.mobile-toc[open] summary {
+  border-bottom: 1px solid var(--rule);
+}
+
+.mobile-toc-list {
+  list-style: none;
+  padding: 8px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mobile-toc-list a {
+  display: block;
+  padding: 7px 0;
+  font-size: 13.5px;
+  line-height: 1.38;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.mobile-toc-list li.toc-depth-3 a {
+  padding-left: 14px;
+  font-size: 12.5px;
+}
+
+.mobile-toc-list a:hover {
+  color: var(--accent);
+}
+
+/* Long-token wrapping safety */
+.hero-grid > *,
+.spotlight-grid > *,
+.dual-ledger > *,
+.reader-layout > *,
+.index-row > *,
+.snippet-card,
+.about-profile-card > div {
+  min-width: 0;
+}
+
+.article-body :not(pre) > code,
+.article-body a,
+.ledger-item-name,
+.article-title,
+.index-post-title {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 /* ============================================================================
    RESPONSIVE BREAKPOINTS
    ============================================================================ */
@@ -1424,7 +1599,7 @@ button {
   .tracks-grid,
   .dual-ledger,
   .reader-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 28px;
   }
 
@@ -1442,8 +1617,36 @@ button {
     padding-bottom: 20px;
   }
 
+  /* Article pages put prose FIRST on mobile/tablet, More Dossiers AFTER */
+  .reader-layout.is-article .article-col {
+    order: 1;
+    max-width: 100%;
+  }
+
+  .reader-layout.is-article .reader-rail {
+    order: 2;
+    border-bottom: none;
+    border-top: 1px solid var(--rule);
+    padding-top: 24px;
+    padding-bottom: 0;
+  }
+
+  .reader-layout.is-article .reader-rail > .rail-back,
+  .reader-layout.is-article .rail-dossier-block,
+  .reader-layout.is-article .rail-toc-block {
+    display: none;
+  }
+
+  .mobile-article-bar {
+    display: flex;
+  }
+
+  .mobile-toc {
+    display: block;
+  }
+
   .index-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 6px;
   }
 
@@ -1469,25 +1672,234 @@ button {
   }
 }
 
+@media (max-width: 768px) {
+  .desktop-nav,
+  .brand-edition {
+    display: none;
+  }
+
+  .mobile-only {
+    display: inline-flex;
+  }
+
+  .masthead-inner {
+    padding: 11px 16px;
+    flex-wrap: nowrap;
+    gap: 10px;
+  }
+
+  .brand-wordmark {
+    font-size: 19px;
+    white-space: nowrap;
+  }
+
+  .masthead-right {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .theme-toggle {
+    min-height: 36px;
+    padding: 5px 10px;
+    white-space: nowrap;
+  }
+}
+
 @media (max-width: 640px) {
-  .masthead-inner,
   .container,
   .reader-layout {
     padding-left: 16px;
     padding-right: 16px;
   }
 
-  .brand-edition,
-  .nav-divider {
-    display: none;
+  .reader-layout {
+    padding-top: 24px;
+    padding-bottom: 52px;
   }
 
   .home-sections {
-    padding-top: 32px;
-    gap: 44px;
+    padding-top: 28px;
+    padding-bottom: 48px;
+    gap: 42px;
+  }
+
+  .hero-grid {
+    gap: 24px;
+    padding-bottom: 28px;
+  }
+
+  .hero-headline {
+    font-size: clamp(32px, 9.2vw, 44px);
+    line-height: 1.06;
+    margin: 10px 0 14px;
+  }
+
+  .hero-tagline {
+    font-size: 15.5px;
+    line-height: 1.58;
+  }
+
+  .hero-actions {
+    gap: 10px;
+    margin-top: 20px;
+  }
+
+  .hero-actions .btn-primary,
+  .hero-actions .btn-secondary {
+    flex: 1 1 auto;
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .spotlight-title {
+    font-size: 24px;
+  }
+
+  .spotlight-desc {
+    font-size: 15px;
+  }
+
+  .section-head {
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .section-title {
+    font-size: 22px;
+  }
+
+  .filter-bar {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    gap: 14px;
+    padding-bottom: 4px;
+  }
+
+  .filter-tab {
+    flex-shrink: 0;
+    min-height: 36px;
+    white-space: nowrap;
+  }
+
+  .index-row {
+    padding: 16px 2px;
+  }
+
+  .index-meta {
+    white-space: normal;
+  }
+
+  .dual-ledger {
+    padding-top: 30px;
+    gap: 32px;
+  }
+
+  .article-title {
+    font-size: clamp(26px, 7.6vw, 34px);
+    line-height: 1.15;
+  }
+
+  .article-lead {
+    font-size: 16px;
   }
 
   .article-body {
     font-size: 15.5px;
+    line-height: 1.68;
+  }
+
+  .article-body h2 {
+    font-size: 22px;
+    margin-top: 1.75em;
+  }
+
+  .snippet-card pre,
+  .article-body pre.astro-code,
+  .code-pre-box pre {
+    font-size: 12px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .article-body pre.astro-code {
+    padding: 38px 14px 14px;
+  }
+
+  .article-body table {
+    font-size: 12.5px;
+    -webkit-overflow-scrolling: touch;
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+  }
+
+  .article-body th,
+  .article-body td {
+    padding: 8px 10px;
+  }
+
+  .modal-bg {
+    padding-top: 6vh;
+  }
+
+  .modal-in,
+  .term-in-row input {
+    font-size: 16px;
+  }
+
+  .term-drawer {
+    bottom: max(10px, env(safe-area-inset-bottom));
+    width: calc(100vw - 16px);
+  }
+
+  .site-footer {
+    padding: 22px 16px calc(28px + env(safe-area-inset-bottom));
+  }
+
+  .footer-inner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .footer-links {
+    gap: 10px 14px;
+  }
+
+  .site-toast {
+    right: 12px;
+    left: 12px;
+    text-align: center;
+    bottom: max(14px, env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 480px) {
+  .about-avatar {
+    width: 76px;
+    height: 76px;
+  }
+
+  .about-profile-name {
+    font-size: 18px;
+  }
+
+  .masthead-inner {
+    padding: 10px 12px;
+  }
+
+  .brand-wordmark {
+    font-size: 17px;
+    gap: 6px;
+  }
+
+  .mobile-action-btn,
+  .theme-toggle {
+    font-size: 11px;
+    padding: 5px 8px;
+  }
+
+  .track-card {
+    padding: 18px;
   }
 }

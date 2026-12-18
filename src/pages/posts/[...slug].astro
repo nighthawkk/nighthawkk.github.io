@@ -27,11 +27,11 @@ const dateStr = post.data.date.toISOString().slice(0, 10);
 ---
 
 <BaseLayout title={`${post.data.title} // ${SITE.handle}`} description={post.data.description}>
-  <div class="reader-layout">
+  <div class="reader-layout is-article">
     <aside class="reader-rail" aria-label="Article navigation">
       <a class="rail-back" href="/#index">&larr; Back to Research Index</a>
 
-      <div class="rail-block">
+      <div class="rail-block rail-dossier-block">
         <div class="rail-heading">Dossier</div>
         <div class="rail-meta">
           <div><strong>{post.data.code}</strong> &middot; {post.data.arch}</div>
@@ -40,13 +40,13 @@ const dateStr = post.data.date.toISOString().slice(0, 10);
           <div><span>Length:</span> {post.data.readTime} read</div>
         </div>
         <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="btn-inline" type="button" id="copyMdBtn">Copy as .md</button>
+          <button class="btn-inline" type="button" data-copy-md>Copy as .md</button>
           <button class="btn-inline" type="button" data-open-cmd>Ctrl+K</button>
         </div>
       </div>
 
       {tocHeadings.length > 0 && (
-        <div class="rail-block">
+        <div class="rail-block rail-toc-block">
           <div class="rail-heading">Sections</div>
           <ul class="rail-toc" id="articleToc">
             {tocHeadings.map((h) => (
@@ -59,7 +59,7 @@ const dateStr = post.data.date.toISOString().slice(0, 10);
       )}
 
       <div class="rail-block">
-        <div class="rail-heading">Archive</div>
+        <div class="rail-heading">More Dossiers</div>
         <ul class="rail-dossiers">
           {allPosts.map((p) => (
             <li>
@@ -77,6 +77,14 @@ const dateStr = post.data.date.toISOString().slice(0, 10);
     </aside>
 
     <article class="article-col">
+      <div class="mobile-article-bar">
+        <a class="rail-back" href="/#index">&larr; Index</a>
+        <div class="mobile-article-meta">
+          <span>{post.data.code} &middot; {post.data.readTime}</span>
+          <button class="btn-inline" type="button" data-copy-md>Copy .md</button>
+        </div>
+      </div>
+
       <header class="article-header">
         <div class="kicker">
           {post.data.folder} // {post.data.code} // {post.data.arch}
@@ -89,6 +97,19 @@ const dateStr = post.data.date.toISOString().slice(0, 10);
           ))}
         </div>
       </header>
+
+      {tocHeadings.length > 0 && (
+        <details class="mobile-toc">
+          <summary>On this page ({tocHeadings.length} sections)</summary>
+          <ul class="mobile-toc-list">
+            {tocHeadings.map((h) => (
+              <li class={`toc-depth-${h.depth}`}>
+                <a href={`#${h.slug}`}>{h.text}</a>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
 
       <div class="article-body" id="articleContent">
         <Content />
@@ -130,13 +151,23 @@ const dateStr = post.data.date.toISOString().slice(0, 10);
     pre.appendChild(btn);
   });
 
-  // Copy full post markdown
-  const copyMdBtn = document.getElementById('copyMdBtn');
-  copyMdBtn?.addEventListener('click', () => {
-    navigator.clipboard?.writeText(rawMarkdown).catch(() => {});
-    copyMdBtn.textContent = 'Copied .md!';
-    if (window.__showToast) window.__showToast('Markdown copied to clipboard');
-    setTimeout(() => { copyMdBtn.textContent = 'Copy as .md'; }, 1500);
+  // Copy full post markdown (desktop rail + mobile bar)
+  document.querySelectorAll('[data-copy-md]').forEach((btn) => {
+    const origLabel = btn.textContent || 'Copy as .md';
+    btn.addEventListener('click', () => {
+      navigator.clipboard?.writeText(rawMarkdown).catch(() => {});
+      btn.textContent = 'Copied!';
+      if (window.__showToast) window.__showToast('Markdown copied to clipboard');
+      setTimeout(() => { btn.textContent = origLabel; }, 1500);
+    });
+  });
+
+  // Collapse mobile TOC drawer after jumping to a heading
+  const mobileToc = document.querySelector('.mobile-toc');
+  mobileToc?.querySelectorAll('a').forEach((link) => {
+    link.addEventListener('click', () => {
+      mobileToc.removeAttribute('open');
+    });
   });
 
   // Highlight active TOC heading while scrolling

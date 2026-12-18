@@ -65,6 +65,7 @@ const faviconUri = `data:image/svg+xml,${encodeURIComponent(faviconSvg)}`;
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <meta name="theme-color" content="#F5F2EB" id="metaThemeColor" />
     <link rel="icon" type="image/svg+xml" href={faviconUri} />
     <link rel="alternate" type="application/rss+xml" title={SITE.title} href="/rss.xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -77,7 +78,10 @@ const faviconUri = `data:image/svg+xml,${encodeURIComponent(faviconSvg)}`;
       (function () {
         try {
           var saved = localStorage.getItem('0xnh-theme');
-          document.documentElement.setAttribute('data-theme', saved === 'dark' ? 'dark' : 'light');
+          var mode = saved === 'dark' ? 'dark' : 'light';
+          document.documentElement.setAttribute('data-theme', mode);
+          var meta = document.getElementById('metaThemeColor');
+          if (meta) meta.setAttribute('content', mode === 'dark' ? '#0C0B0A' : '#F5F2EB');
         } catch (e) {
           document.documentElement.setAttribute('data-theme', 'light');
         }
@@ -99,20 +103,47 @@ const faviconUri = `data:image/svg+xml,${encodeURIComponent(faviconSvg)}`;
           <span class="brand-edition">{SITE.edition}</span>
         </div>
 
-        <nav class="nav-row" aria-label="Primary navigation">
-          <a class={`nav-link ${currentPath === '/' ? 'active' : ''}`} href="/#index">INDEX</a>
-          <a class="nav-link" href="/#lab">LAB</a>
-          <a class={`nav-link ${currentPath.startsWith('/about') ? 'active' : ''}`} href="/about/">ABOUT</a>
-          <a class="nav-link" href="/rss.xml">RSS</a>
-          <span class="nav-divider" aria-hidden="true"></span>
-          <button class="nav-link" type="button" data-open-cmd title="Search (Ctrl+K)">CTRL+K</button>
-          <button class="nav-link" type="button" data-open-term title="Shell (Ctrl+J)">CTRL+J</button>
+        <div class="masthead-right">
+          <nav class="nav-row desktop-nav" aria-label="Primary navigation">
+            <a class={`nav-link ${currentPath === '/' ? 'active' : ''}`} href="/#index">INDEX</a>
+            <a class="nav-link" href="/#lab">LAB</a>
+            <a class={`nav-link ${currentPath.startsWith('/about') ? 'active' : ''}`} href="/about/">ABOUT</a>
+            <a class="nav-link" href="/rss.xml">RSS</a>
+            <span class="nav-divider" aria-hidden="true"></span>
+            <button class="nav-link" type="button" data-open-cmd title="Search (Ctrl+K)">CTRL+K</button>
+            <button class="nav-link" type="button" data-open-term title="Shell (Ctrl+J)">CTRL+J</button>
+          </nav>
+
+          <button class="mobile-action-btn mobile-only" type="button" data-open-cmd aria-label="Search archive">
+            Search
+          </button>
+
           <button class="theme-toggle" type="button" id="themeToggleBtn" aria-label="Toggle color theme">
             <span class="theme-swatch" aria-hidden="true"></span>
             <span id="themeToggleLabel">Obsidian</span>
           </button>
-        </nav>
+
+          <button
+            class="mobile-action-btn mobile-only"
+            type="button"
+            id="mobileMenuBtn"
+            aria-expanded="false"
+            aria-controls="mobileNavDrawer"
+            aria-label="Open navigation menu"
+          >
+            Menu
+          </button>
+        </div>
       </div>
+
+      <nav class="mobile-nav-drawer" id="mobileNavDrawer" aria-label="Mobile navigation">
+        <a class={`mobile-nav-item ${currentPath === '/' ? 'active' : ''}`} href="/#index">Research Index</a>
+        <a class="mobile-nav-item" href="/#lab">Open-Source Lab &amp; Atlas</a>
+        <a class={`mobile-nav-item ${currentPath.startsWith('/about') ? 'active' : ''}`} href="/about/">About</a>
+        <a class="mobile-nav-item" href="/rss.xml">RSS Feed</a>
+        <button class="mobile-nav-item" type="button" data-open-cmd>Search Archive (Ctrl+K)</button>
+        <button class="mobile-nav-item" type="button" data-open-term>Interactive Shell (Ctrl+J)</button>
+      </nav>
     </header>
 
     <main class="site-main">
@@ -169,6 +200,7 @@ const faviconUri = `data:image/svg+xml,${encodeURIComponent(faviconSvg)}`;
       // Theme controller (Swiss Monograph default light <-> Obsidian Atlas dark)
       const themeBtn = document.getElementById('themeToggleBtn');
       const themeLabel = document.getElementById('themeToggleLabel');
+      const metaThemeColor = document.getElementById('metaThemeColor');
 
       function applyTheme(next) {
         const mode = next === 'dark' ? 'dark' : 'light';
@@ -176,6 +208,9 @@ const faviconUri = `data:image/svg+xml,${encodeURIComponent(faviconSvg)}`;
         try {
           localStorage.setItem('0xnh-theme', mode);
         } catch (e) {}
+        if (metaThemeColor) {
+          metaThemeColor.setAttribute('content', mode === 'dark' ? '#0C0B0A' : '#F5F2EB');
+        }
         if (themeLabel) {
           themeLabel.textContent = mode === 'dark' ? 'Monograph' : 'Obsidian';
         }
@@ -193,6 +228,26 @@ const faviconUri = `data:image/svg+xml,${encodeURIComponent(faviconSvg)}`;
       themeBtn?.addEventListener('click', () => {
         const cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
         applyTheme(cur === 'dark' ? 'light' : 'dark');
+      });
+
+      // Mobile navigation drawer
+      const mobileMenuBtn = document.getElementById('mobileMenuBtn');
+      const mobileNavDrawer = document.getElementById('mobileNavDrawer');
+
+      function closeMobileMenu() {
+        mobileNavDrawer?.classList.remove('open');
+        mobileMenuBtn?.setAttribute('aria-expanded', 'false');
+        if (mobileMenuBtn) mobileMenuBtn.textContent = 'Menu';
+      }
+
+      mobileMenuBtn?.addEventListener('click', () => {
+        const isOpen = mobileNavDrawer?.classList.toggle('open');
+        mobileMenuBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        mobileMenuBtn.textContent = isOpen ? 'Close' : 'Menu';
+      });
+
+      mobileNavDrawer?.querySelectorAll('a, button').forEach((el) => {
+        el.addEventListener('click', closeMobileMenu);
       });
 
       // Toast helper
@@ -363,6 +418,7 @@ const faviconUri = `data:image/svg+xml,${encodeURIComponent(faviconSvg)}`;
         } else if (e.key === 'Escape') {
           cmdModal?.classList.remove('open');
           termDrawer?.classList.remove('open');
+          closeMobileMenu();
         }
       });
 
