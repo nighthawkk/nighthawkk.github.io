@@ -1,6 +1,6 @@
 ---
 import { getCollection } from 'astro:content';
-import { SITE } from '../data/site';
+import { SITE, OPEN_SOURCE_TOOLS, RESEARCH_LABS } from '../data/site';
 import '../styles/global.css';
 
 interface Props {
@@ -9,6 +9,7 @@ interface Props {
 }
 
 const { title = SITE.title, description = SITE.description } = Astro.props;
+const currentPath = Astro.url.pathname;
 
 const allPosts = (await getCollection('posts'))
   .filter((p) => !p.data.draft)
@@ -24,9 +25,27 @@ const fallbackSearch = [
     tags: p.data.tags,
     url: `/posts/${p.id}/`,
   })),
+  ...OPEN_SOURCE_TOOLS.map((t) => ({
+    id: `tool-${t.name.toLowerCase()}`,
+    title: `${t.name} — ${t.desc}`,
+    code: 'TOOL',
+    arch: t.tag,
+    folder: 'LAB',
+    tags: ['tool', 'github', t.name, t.tag],
+    url: t.url,
+  })),
+  ...RESEARCH_LABS.map((l) => ({
+    id: `lab-${l.name.toLowerCase()}`,
+    title: `${l.name} — ${l.desc}`,
+    code: 'LAB',
+    arch: l.tag,
+    folder: 'ATLAS',
+    tags: ['lab', 'atlas', l.name, l.tag],
+    url: l.url,
+  })),
   {
     id: 'about',
-    title: `ABOUT.MD — ${SITE.handle} Profile & Focus Areas`,
+    title: `ABOUT.MD — ${SITE.handle} Profile, Focus Areas & PGP`,
     code: 'ABOUT.MD',
     arch: 'INFO',
     folder: 'ROOT',
@@ -34,87 +53,178 @@ const fallbackSearch = [
     url: '/about/',
   },
 ];
+
+const faviconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="4" fill="#151412"/><rect x="4" y="4" width="24" height="24" rx="2" fill="none" stroke="#C83E14" stroke-width="1.5"/><text x="16" y="21" text-anchor="middle" font-family="monospace" font-size="13" font-weight="700" fill="#F5F2EB">0x</text></svg>`;
+const faviconUri = `data:image/svg+xml,${encodeURIComponent(faviconSvg)}`;
 ---
 
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <link rel="icon" type="image/svg+xml" href={faviconUri} />
     <link rel="alternate" type="application/rss+xml" title={SITE.title} href="/rss.xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;0,6..72,700;1,6..72,400&display=swap"
       rel="stylesheet"
     />
+    <script is:inline>
+      (function () {
+        try {
+          var saved = localStorage.getItem('0xnh-theme');
+          document.documentElement.setAttribute('data-theme', saved === 'dark' ? 'dark' : 'light');
+        } catch (e) {
+          document.documentElement.setAttribute('data-theme', 'light');
+        }
+      })();
+    </script>
   </head>
   <body>
-    <div class="capsule-wrap">
-      <nav class="knurled-capsule">
-        <a class="cap-brand" href="/">
-          <span class="orange-dot"></span>
-          <span>{SITE.handle}</span>
-        </a>
-        <a class="cap-link" href="/#folders">FOLDERS</a>
-        <a class="cap-link" href="/#ide">IDE</a>
-        <a class="cap-link" href="/about/">ABOUT</a>
-        <a class="cap-link" href="/llms.txt">LLMS.TXT</a>
-        <a class="cap-link" href="/rss.xml">RSS</a>
-        <button class="cap-link" type="button" data-open-cmd>CTRL+K</button>
-        <button class="cap-link" type="button" data-open-term>CTRL+J</button>
-      </nav>
-      <div class="scroll-ticker">
-        <span>{SITE.handle} // ARCHIVE</span>
-        <div class="ticker-bar"><div class="ticker-fill" id="tickerFill"></div></div>
-        <span id="tickerPct">0%</span>
-      </div>
+    <div class="read-progress-track" aria-hidden="true">
+      <div class="read-progress-fill" id="readProgressFill"></div>
     </div>
 
-    <slot />
+    <header class="masthead">
+      <div class="masthead-inner">
+        <div class="brand-group">
+          <a class="brand-wordmark" href="/">
+            <span class="brand-dot" aria-hidden="true"></span>
+            <span>{SITE.handle}</span>
+          </a>
+          <span class="brand-edition">{SITE.edition}</span>
+        </div>
+
+        <nav class="nav-row" aria-label="Primary navigation">
+          <a class={`nav-link ${currentPath === '/' ? 'active' : ''}`} href="/#index">INDEX</a>
+          <a class="nav-link" href="/#lab">LAB</a>
+          <a class={`nav-link ${currentPath.startsWith('/about') ? 'active' : ''}`} href="/about/">ABOUT</a>
+          <a class="nav-link" href="/rss.xml">RSS</a>
+          <span class="nav-divider" aria-hidden="true"></span>
+          <button class="nav-link" type="button" data-open-cmd title="Search (Ctrl+K)">CTRL+K</button>
+          <button class="nav-link" type="button" data-open-term title="Shell (Ctrl+J)">CTRL+J</button>
+          <button class="theme-toggle" type="button" id="themeToggleBtn" aria-label="Toggle color theme">
+            <span class="theme-swatch" aria-hidden="true"></span>
+            <span id="themeToggleLabel">Obsidian</span>
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <main class="site-main">
+      <slot />
+    </main>
 
     <footer class="site-footer">
-      <span>{SITE.handle} &bull; BUILT WITH ASTRO + MDX</span>
-      <span>PGP: {SITE.pgp} &bull; <a href="/about/">about</a> &bull; <a href="/llms.txt">llms.txt</a> &bull; <a href="/rss.xml">rss.xml</a></span>
+      <div class="footer-inner">
+        <div>
+          <span>{SITE.handle} &bull; Independent Security Research</span>
+        </div>
+        <div class="footer-links">
+          <button class="pgp-copy-btn" type="button" data-copy-text={SITE.pgp} data-copy-label="PGP fingerprint copied">
+            PGP: {SITE.pgp}
+          </button>
+          <a href="/about/">about</a>
+          <a href="/llms.txt">llms.txt</a>
+          <a href="/rss.xml">rss.xml</a>
+          <a href={SITE.links.github} target="_blank" rel="noopener">github</a>
+          <a href={SITE.links.x} target="_blank" rel="noopener">x</a>
+        </div>
+      </div>
     </footer>
 
     <!-- Global Ctrl+K Search Modal -->
-    <div class="modal-bg" id="cmdModal">
+    <div class="modal-bg" id="cmdModal" role="dialog" aria-modal="true" aria-label="Search repository">
       <div class="modal-box">
         <input
           type="text"
           class="modal-in"
           id="cmdInput"
-          placeholder="Search writeups, folders, architectures, or ABOUT.MD..."
+          placeholder="Search write-ups, tools, labs, architectures, or ABOUT.MD..."
         />
         <div class="modal-res" id="cmdResults"></div>
       </div>
     </div>
 
     <!-- Global Ctrl+J Interactive Terminal Drawer -->
-    <div class="term-drawer" id="termDrawer">
+    <div class="term-drawer" id="termDrawer" role="region" aria-label="Interactive terminal">
       <div class="term-head">
-        <span>{SITE.handle.toLowerCase()}@repo:~$ interactive shell</span>
-        <button class="key-btn" id="closeTermBtn" type="button">Close (Esc)</button>
+        <span>{SITE.handle.toLowerCase()}@monograph:~$ interactive shell</span>
+        <button class="term-close-btn" id="closeTermBtn" type="button">Close (Esc)</button>
       </div>
-      <div class="term-out" id="termOut">Type 'help' for commands: help, ls, open &lt;slug&gt;, whoami, pgp, clear</div>
+      <div class="term-out" id="termOut">Type 'help' for commands: help, ls, open &lt;slug&gt;, theme &lt;light|dark|toggle&gt;, whoami, pgp, clear</div>
       <div class="term-in-row">
-        <span style="color:var(--orange);">$</span>
-        <input type="text" id="termInput" placeholder="ls | open about | whoami | clear" />
+        <span style="color:var(--accent);">$</span>
+        <input type="text" id="termInput" placeholder="ls | open doc-003 | theme dark | whoami | pgp" />
       </div>
     </div>
 
+    <div class="site-toast" id="siteToast" role="status" aria-live="polite"></div>
+
     <script define:vars={{ fallbackSearch, pgpKey: SITE.pgp, handle: SITE.handle }}>
+      // Theme controller (Swiss Monograph default light <-> Obsidian Atlas dark)
+      const themeBtn = document.getElementById('themeToggleBtn');
+      const themeLabel = document.getElementById('themeToggleLabel');
+
+      function applyTheme(next) {
+        const mode = next === 'dark' ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', mode);
+        try {
+          localStorage.setItem('0xnh-theme', mode);
+        } catch (e) {}
+        if (themeLabel) {
+          themeLabel.textContent = mode === 'dark' ? 'Monograph' : 'Obsidian';
+        }
+        if (themeBtn) {
+          themeBtn.setAttribute(
+            'aria-label',
+            mode === 'dark' ? 'Switch to Swiss Monograph light theme' : 'Switch to Obsidian Atlas dark theme'
+          );
+          themeBtn.setAttribute('title', mode === 'dark' ? 'Switch to Monograph (light)' : 'Switch to Obsidian Atlas (dark)');
+        }
+      }
+
+      applyTheme(document.documentElement.getAttribute('data-theme') || 'light');
+
+      themeBtn?.addEventListener('click', () => {
+        const cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+        applyTheme(cur === 'dark' ? 'light' : 'dark');
+      });
+
+      // Toast helper
+      const toastEl = document.getElementById('siteToast');
+      let toastTimer;
+      function showToast(msg) {
+        if (!toastEl) return;
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1800);
+      }
+      window.__showToast = showToast;
+
+      document.querySelectorAll('[data-copy-text]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const val = btn.getAttribute('data-copy-text') || '';
+          const msg = btn.getAttribute('data-copy-label') || 'Copied';
+          navigator.clipboard?.writeText(val).catch(() => {});
+          showToast(msg);
+        });
+      });
+
+      // Search index (posts merged with tools, CVEs, and about)
       let searchItems = fallbackSearch;
 
       fetch('/search-index.json')
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
           if (Array.isArray(data) && data.length) {
-            const aboutItem = fallbackSearch.find((x) => x.id === 'about');
-            searchItems = aboutItem ? [...data, aboutItem] : data;
+            const extras = fallbackSearch.filter((x) => x.folder !== 'REV-ENG' && x.folder !== 'HACKING' && x.folder !== 'MALWARE' && x.folder !== 'HARDWARE' && x.folder !== 'TOOLS' && x.folder !== 'SYSTEMS');
+            searchItems = [...data, ...extras];
           }
         })
         .catch(() => {});
@@ -123,28 +233,38 @@ const fallbackSearch = [
       const cmdInput = document.getElementById('cmdInput');
       const cmdResults = document.getElementById('cmdResults');
 
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
       function renderCmd(q) {
         if (!cmdResults) return;
         const term = q.trim().toLowerCase();
         const hits = searchItems.filter(
           (item) =>
+            !term ||
             item.title.toLowerCase().includes(term) ||
             item.arch.toLowerCase().includes(term) ||
             item.folder.toLowerCase().includes(term) ||
+            item.code.toLowerCase().includes(term) ||
             item.id.toLowerCase().includes(term) ||
             (item.tags || []).some((t) => t.toLowerCase().includes(term))
         );
         cmdResults.innerHTML =
           hits
-            .map(
-              (h) => `
-          <a class="m-item" href="${h.url}">
-            <span>${h.title}</span>
-            <small>${h.code} // ${h.arch}</small>
-          </a>
-        `
-            )
-            .join('') || '<div style="padding:10px;color:#888;font-size:12px;">No matching entries.</div>';
+            .map((h) => {
+              const ext = /^https?:\/\//.test(h.url);
+              return `
+                <a class="m-item" href="${escapeHtml(h.url)}"${ext ? ' target="_blank" rel="noopener"' : ''}>
+                  <span>${escapeHtml(h.title)}</span>
+                  <small>${escapeHtml(h.code)} // ${escapeHtml(h.arch)}${ext ? ' ↗' : ''}</small>
+                </a>`;
+            })
+            .join('') || '<div style="padding:12px;color:var(--muted);font-size:12.5px;font-family:var(--mono);">No matching entries.</div>';
       }
 
       function openCmd() {
@@ -189,15 +309,26 @@ const fallbackSearch = [
         const cmd = raw.toLowerCase();
         let reply = '';
         if (cmd === 'help') {
-          reply = 'Commands: help | ls | open <slug> | whoami | pgp | clear';
+          reply = 'Commands: help | ls | open <slug|code> | theme <light|dark|toggle> | whoami | pgp | clear';
         } else if (cmd === 'ls') {
-          reply = searchItems.length
-            ? searchItems.map((p) => `${p.code.padEnd(9)} ${p.arch.padEnd(10)} ${p.id}`).join('\n')
-            : 'No published posts yet. Add .md files inside src/content/posts/.';
+          reply = searchItems
+            .map((p) => `${String(p.code).padEnd(9)} ${String(p.arch).padEnd(14)} ${p.id}`)
+            .join('\n');
         } else if (cmd === 'whoami') {
-          reply = `${handle} — Reverse Engineering, Hacking, Malware, Hardware, Tools & Systems`;
+          reply = `${handle} — Independent Android Internals, Native RE & Systems Security Research`;
         } else if (cmd === 'pgp') {
           reply = `PGP Fingerprint: ${pgpKey}`;
+        } else if (cmd === 'theme light' || cmd === 'theme monograph') {
+          applyTheme('light');
+          reply = 'Theme set to Swiss Research Monograph (light).';
+        } else if (cmd === 'theme dark' || cmd === 'theme obsidian') {
+          applyTheme('dark');
+          reply = 'Theme set to Obsidian Atlas (dark).';
+        } else if (cmd === 'theme toggle' || cmd === 'theme') {
+          const cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+          const next = cur === 'dark' ? 'light' : 'dark';
+          applyTheme(next);
+          reply = `Theme toggled to ${next === 'dark' ? 'Obsidian Atlas (dark)' : 'Swiss Research Monograph (light)'}.`;
         } else if (cmd === 'clear') {
           termOut.textContent = '';
           return;
@@ -205,10 +336,16 @@ const fallbackSearch = [
           const slug = cmd.slice(5).trim();
           const match = searchItems.find((p) => p.id.toLowerCase() === slug || p.code.toLowerCase() === slug);
           if (match) {
-            window.location.href = match.url;
-            return;
+            if (/^https?:\/\//.test(match.url)) {
+              window.open(match.url, '_blank', 'noopener');
+              reply = `Opened ${match.url}`;
+            } else {
+              window.location.href = match.url;
+              return;
+            }
+          } else {
+            reply = `open: '${slug}' not found. Run 'ls' to see slugs and codes.`;
           }
-          reply = `open: '${slug}' not found. Run 'ls' to see slugs.`;
         } else {
           reply = `Unknown command '${raw}'. Type 'help'.`;
         }
@@ -229,14 +366,17 @@ const fallbackSearch = [
         }
       });
 
-      window.addEventListener('scroll', () => {
-        const max = document.documentElement.scrollHeight - window.innerHeight;
-        const pct = max > 0 ? Math.round((window.scrollY / max) * 100) : 0;
-        const fill = document.getElementById('tickerFill');
-        const label = document.getElementById('tickerPct');
-        if (fill) fill.style.width = pct + '%';
-        if (label) label.textContent = pct + '%';
-      });
+      // Top reading progress bar
+      window.addEventListener(
+        'scroll',
+        () => {
+          const max = document.documentElement.scrollHeight - window.innerHeight;
+          const pct = max > 0 ? Math.min(100, Math.round((window.scrollY / max) * 100)) : 0;
+          const fill = document.getElementById('readProgressFill');
+          if (fill) fill.style.width = pct + '%';
+        },
+        { passive: true }
+      );
     </script>
   </body>
 </html>

@@ -1,74 +1,278 @@
 ---
 import { getCollection } from 'astro:content';
 import BaseLayout from '../layouts/BaseLayout.astro';
-import VellumFolders from '../components/VellumFolders.astro';
-import RepoIdeExplorer from '../components/RepoIdeExplorer.astro';
-import { SITE } from '../data/site';
+import {
+  SITE,
+  RESEARCH_TRACKS,
+  OPEN_SOURCE_TOOLS,
+  RESEARCH_LABS,
+} from '../data/site';
 
 const posts = (await getCollection('posts'))
   .filter((p) => !p.data.draft)
   .sort((a, b) => b.data.date.getTime() - a.data.date.getTime());
 
 const latest = posts[0];
-const countStr = String(posts.length).padStart(2, '0');
+const folderOrder = ['REV-ENG', 'HACKING', 'MALWARE', 'HARDWARE', 'TOOLS', 'SYSTEMS'];
+const activeFolders = folderOrder.filter((f) => posts.some((p) => p.data.folder === f));
+const pad2 = (n: number) => String(n).padStart(2, '0');
 ---
 
-<BaseLayout title={SITE.title} description={SITE.description}>
-  <div class="page-shell">
-    <!-- 50/50 Split Hero -->
-    <section class="split-hero">
-      <div class="hero-left">
-        <div class="micro-label">CONTENT ARCHITECTURE // ASTRO + MDX REPO</div>
-        <h1>THIS IS THE ACTUAL REPO.</h1>
-        <p>{SITE.description}</p>
+<BaseLayout title={SITE.title} description={SITE.tagline}>
+  <div class="container home-sections">
+    <!-- Hero Masthead -->
+    <section class="hero-grid">
+      <div>
+        <div class="kicker">Independent Security Research Journal</div>
+        <h1 class="hero-headline">Question Everything.<br />Reverse the Rest</h1>
+        <p class="hero-tagline">{SITE.tagline}</p>
         <div class="hero-actions">
           {latest ? (
-            <a class="btn-ink" href={`/posts/${latest.id}/`}>
+            <a class="btn-primary" href={`/posts/${latest.id}/`}>
               Read Latest: {latest.data.code} &rarr;
             </a>
           ) : (
-            <a class="btn-ink" href="/about/">
-              Read About / README &rarr;
-            </a>
+            <a class="btn-primary" href="/about/">Read About &rarr;</a>
           )}
-          <a class="btn-outline" href="#ide">Open IDE Explorer &darr;</a>
+          <a class="btn-secondary" href="#index">Browse Research Index &darr;</a>
         </div>
       </div>
 
-      <div class="hero-right">
-        <div>
-          <div class="spec-line"><span>HANDLE</span><span>{SITE.handle}</span></div>
-          <div class="spec-line"><span>DISCIPLINES</span><span>{SITE.disciplines}</span></div>
-          <div class="spec-line"><span>INDEXED DOSSIERS</span><span>{countStr} MARKDOWN / MDX</span></div>
-          <div class="spec-line"><span>ENDPOINTS</span><span>/ABOUT &bull; /LLMS.TXT &bull; /RSS.XML</span></div>
-          <div class="spec-line"><span>SHORTCUTS</span><span>CTRL+K SEARCH &bull; CTRL+J SHELL</span></div>
+      <aside class="ledger-stats" aria-label="Archive summary">
+        <div class="ledger-stat-row">
+          <span class="ledger-stat-label">PUBLISHED PAPERS</span>
+          <span class="ledger-stat-val">{pad2(posts.length)}</span>
         </div>
-        <div style="color:var(--orange);">&gt; {SITE.statusText}</div>
+        <div class="ledger-stat-row">
+          <span class="ledger-stat-label">OPEN-SOURCE TOOLS</span>
+          <span class="ledger-stat-val">{pad2(OPEN_SOURCE_TOOLS.length)}</span>
+        </div>
+        <div class="ledger-stat-row">
+          <span class="ledger-stat-label">RESEARCH LABS</span>
+          <span class="ledger-stat-val">{pad2(RESEARCH_LABS.length)}</span>
+        </div>
+        <div class="ledger-stat-row">
+          <span class="ledger-stat-label">PGP</span>
+          <button
+            class="pgp-copy-btn"
+            type="button"
+            data-copy-text={SITE.pgp}
+            data-copy-label="PGP fingerprint copied"
+            title="Copy full PGP fingerprint"
+          >
+            {SITE.pgp.slice(0, 9)}&hellip; (copy)
+          </button>
+        </div>
+      </aside>
+    </section>
+
+    <!-- Featured Paper Spotlight -->
+    {latest && (
+      <section class="spotlight-grid" aria-label="Featured paper">
+        <div>
+          <div class="kicker">
+            Featured Paper &middot; {latest.data.code} &middot; {latest.data.date.toISOString().slice(0, 10)}
+          </div>
+          <h2 class="spotlight-title">
+            <a href={`/posts/${latest.id}/`}>{latest.data.title}</a>
+          </h2>
+          <p class="spotlight-desc">{latest.data.description}</p>
+          <div class="tag-row">
+            {latest.data.tags.map((tag) => (
+              <span class="tag-chip">{tag}</span>
+            ))}
+          </div>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;">
+            <a class="btn-primary" href={`/posts/${latest.id}/`}>Read Paper &rarr;</a>
+            <button class="btn-secondary" type="button" data-open-cmd>Search Archive (Ctrl+K)</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="snippet-card">
+            <div class="snippet-card-head">
+              <span>EXCERPT // {latest.data.code}</span>
+              <button
+                class="snippet-copy-btn"
+                type="button"
+                data-copy-text={latest.data.snippet}
+                data-copy-label="Excerpt copied"
+              >
+                Copy
+              </button>
+            </div>
+            <pre><code>{latest.data.snippet}</code></pre>
+          </div>
+          <div class="snippet-meta-foot">
+            <span>{latest.data.folder} // {latest.data.arch}</span>
+            <span>{latest.data.readTime} read</span>
+          </div>
+        </div>
+      </section>
+    )}
+
+    <!-- Research Tracks -->
+    <section id="tracks">
+      <div class="section-head">
+        <h2 class="section-title">Research Tracks</h2>
+        <span class="kicker" style="color:var(--muted);">3 Core Series</span>
+      </div>
+      <div class="tracks-grid">
+        {RESEARCH_TRACKS.map((track) => {
+          const trackPosts = posts.filter((p) => p.data.series === track.id);
+          const newest = trackPosts[0];
+          return (
+            <article class="track-card">
+              <div>
+                <div class="track-top">
+                  <span class="track-num">{track.num} // {track.badge}</span>
+                  <span class="track-count">
+                    {trackPosts.length} {trackPosts.length === 1 ? 'PAPER' : 'PAPERS'}
+                  </span>
+                </div>
+                <h3 class="track-name">{track.name}</h3>
+                <p class="track-sub">{track.sub}</p>
+              </div>
+              <div class="track-foot">
+                {newest ? (
+                  <a href={`/posts/${newest.id}/`} style="text-decoration:none;color:var(--ink);">
+                    Latest: {newest.data.code} &rarr;
+                  </a>
+                ) : (
+                  <span style="color:var(--muted);">Upcoming</span>
+                )}
+                <button
+                  class="track-filter-link"
+                  type="button"
+                  data-jump-filter={track.filter}
+                >
+                  Filter {track.filter}
+                </button>
+              </div>
+            </article>
+          );
+        })}
       </div>
     </section>
 
-    <!-- ASCII Character-Dissolve Band -->
-    <div class="ascii-dissolve" aria-hidden="true">
-      <div class="glyph-row">
-        <span>0x7F454C46</span>
-        <span class="glyph-inv">REV-ENG</span>
-        <span>mov rdi, rsp</span>
-        <span>[HACKING]</span>
-        <span class="glyph-inv">MALWARE</span>
-        <span>::</span>
-        <span>0x00405420</span>
-        <span>[HARDWARE]</span>
-        <span class="glyph-inv">TOOLS</span>
-        <span>Xxh3::new()</span>
-        <span>// SYSTEMS</span>
-        <span>&lt;EOF&gt;</span>
+    <!-- Filterable Research Index -->
+    <section id="index">
+      <div class="section-head">
+        <h2 class="section-title">Research Index</h2>
+        <div class="filter-bar" role="tablist" aria-label="Filter research by discipline">
+          <button class="filter-tab active" type="button" data-filter="ALL" role="tab" aria-selected="true">
+            ALL ({posts.length})
+          </button>
+          {activeFolders.map((folder) => {
+            const count = posts.filter((p) => p.data.folder === folder).length;
+            return (
+              <button
+                class="filter-tab"
+                type="button"
+                data-filter={folder}
+                role="tab"
+                aria-selected="false"
+              >
+                {folder} ({count})
+              </button>
+            );
+          })}
+        </div>
       </div>
-    </div>
 
-    <!-- Vellum Frosted-Glass Folder Sleeves (above IDE) -->
-    <VellumFolders posts={posts} />
+      <div class="index-table" id="researchIndex">
+        {posts.map((post) => (
+          <a
+            class="index-row"
+            href={`/posts/${post.id}/`}
+            data-folder={post.data.folder}
+          >
+            <span class="index-date">{post.data.date.toISOString().slice(0, 10)}</span>
+            <div>
+              <div class="index-post-title">{post.data.title}</div>
+              <div class="index-post-desc">{post.data.description}</div>
+            </div>
+            <span class="index-meta">{post.data.folder} &middot; {post.data.arch}</span>
+            <span class="index-read">{post.data.readTime} &rarr;</span>
+          </a>
+        ))}
+      </div>
+    </section>
 
-    <!-- Embedded Live Repo IDE Explorer -->
-    <RepoIdeExplorer posts={posts} />
+    <!-- Open-Source Security Tools & Research Labs Dual Ledger -->
+    <section class="dual-ledger" id="lab">
+      <div>
+        <div class="section-head" style="margin-bottom:0;border-bottom:none;">
+          <h2 class="section-title">Open-Source Security Tools</h2>
+          <a
+            class="kicker"
+            href={SITE.links.github}
+            target="_blank"
+            rel="noopener"
+            style="text-decoration:none;"
+          >
+            GitHub &#x2197;
+          </a>
+        </div>
+        <div class="ledger-list">
+          {OPEN_SOURCE_TOOLS.map((tool) => (
+            <a class="ledger-item" href={tool.url} target="_blank" rel="noopener">
+              <div class="ledger-item-head">
+                <span class="ledger-item-name">{tool.name}</span>
+                <span class="ledger-item-tag">{tool.tag} &#x2197;</span>
+              </div>
+              <p class="ledger-item-desc">{tool.desc}</p>
+            </a>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <div class="section-head" style="margin-bottom:0;border-bottom:none;">
+          <h2 class="section-title">Research Labs &amp; Atlases</h2>
+          <span class="kicker" style="color:var(--muted);">Original</span>
+        </div>
+        <div class="ledger-list">
+          {RESEARCH_LABS.map((lab) => (
+            <a class="ledger-item" href={lab.url} target="_blank" rel="noopener">
+              <div class="ledger-item-head">
+                <span class="ledger-item-name">{lab.name}</span>
+                <span class="ledger-item-tag">{lab.tag} &#x2197;</span>
+              </div>
+              <p class="ledger-item-desc">{lab.desc}</p>
+            </a>
+          ))}
+        </div>
+      </div>
+    </section>
   </div>
 </BaseLayout>
+
+<script>
+  const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('.filter-tab'));
+  const rows = Array.from(document.querySelectorAll<HTMLElement>('#researchIndex .index-row'));
+
+  function applyFilter(filter: string) {
+    tabs.forEach((tab) => {
+      const isActive = tab.dataset.filter === filter;
+      tab.classList.toggle('active', isActive);
+      tab.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    });
+    rows.forEach((row) => {
+      const show = filter === 'ALL' || row.dataset.folder === filter;
+      row.classList.toggle('is-hidden', !show);
+    });
+  }
+
+  tabs.forEach((tab) => {
+    tab.addEventListener('click', () => applyFilter(tab.dataset.filter || 'ALL'));
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-jump-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const filter = btn.dataset.jumpFilter || 'ALL';
+      applyFilter(filter);
+      document.getElementById('index')?.scrollIntoView({ behavior: 'smooth' });
+    });
+  });
+</script>

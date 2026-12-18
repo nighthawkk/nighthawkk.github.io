@@ -1,124 +1,143 @@
 ---
-import { getCollection } from 'astro:content';
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { SITE } from '../data/site';
-
-const posts = (await getCollection('posts'))
-  .filter((p) => !p.data.draft)
-  .sort((a, b) => b.data.date.getTime() - a.data.date.getTime());
-
-const groups = ['REV-ENG', 'HACKING', 'MALWARE', 'HARDWARE', 'TOOLS', 'SYSTEMS'] as const;
+import { SITE, OPEN_SOURCE_TOOLS, RESEARCH_LABS } from '../data/site';
 ---
 
-<BaseLayout title={`ABOUT.MD // ${SITE.handle}`} description={`About ${SITE.handle} — ${SITE.description}`}>
-  <div class="page-shell">
-    <section class="ide-section" style="margin-top:0;">
-      <div class="ide-bezel">
-        <div class="ide-window">
-          <div class="ide-bar">
-            <span>~/nighthawk-blog/ROOT/ABOUT.MD</span>
-            <div class="ide-shortcuts">
-              <a class="key-btn" href="/">&larr; Home</a>
-              <button class="key-btn" type="button" data-open-cmd>Ctrl+K</button>
-              <button class="key-btn" type="button" data-open-term>Ctrl+J</button>
-            </div>
-          </div>
+<BaseLayout
+  title={`About // ${SITE.handle}`}
+  description={`About ${SITE.handle} — ${SITE.tagline}`}
+>
+  <div class="reader-layout">
+    <aside class="reader-rail" aria-label="Identity and links">
+      <a class="rail-back" href="/">&larr; Back to Home</a>
 
-          <div class="ide-grid">
-            <aside class="ide-tree">
-              <div class="tree-dir">NAVIGATION</div>
-              <a class="tree-file" href="/">
-                <span class="tree-name">&larr; INDEX / FOLDERS</span>
-                <span style="opacity:0.5;">HOME</span>
-              </a>
-              <a class="tree-file active" href="/about/">
-                <span class="tree-name">ABOUT.MD</span>
-                <span style="opacity:0.55;">INFO</span>
-              </a>
-              <a class="tree-file" href="/llms.txt">
-                <span class="tree-name">LLMS.TXT</span>
-                <span style="opacity:0.55;">SPEC</span>
-              </a>
-
-              {groups.map((grp) => {
-                const list = posts.filter((p) => p.data.folder === grp);
-                if (!list.length) return null;
-                return (
-                  <div>
-                    <div class="tree-dir">{grp}/</div>
-                    {list.map((p) => (
-                      <a class="tree-file" href={`/posts/${p.id}/`}>
-                        <span class="tree-name">{p.id}</span>
-                        <span style="opacity:0.55;flex-shrink:0;">{p.data.arch}</span>
-                      </a>
-                    ))}
-                  </div>
-                );
-              })}
-            </aside>
-
-            <main class="ide-pane full-post">
-              <div class="micro-label">ROOT // ABOUT.MD // {SITE.handle}</div>
-              <h1>About {SITE.handle}</h1>
-              <p style="font-size:16.5px;color:#A1A1AA;">{SITE.description}</p>
-              <div class="tag-row">
-                <span class="tag-chip">Reverse Engineering</span>
-                <span class="tag-chip">Hacking &amp; CTFs</span>
-                <span class="tag-chip">Malware Analysis</span>
-                <span class="tag-chip">Hardware &amp; IoT</span>
-                <span class="tag-chip">Security Tools</span>
-                <span class="tag-chip">Systems Internals</span>
-              </div>
-
-              <h2>0x0000 // Focus Areas</h2>
-              <ul>
-                <li><code>REV-ENG</code> — Binary disassembly, unpacking, and static/dynamic analysis in Ghidra, IDA, and x64dbg.</li>
-                <li><code>HACKING</code> — Offensive security research, pentesting notes, exploit primitives, and CTF write-ups.</li>
-                <li><code>MALWARE</code> — Payload deobfuscation, loader analysis, C2 extraction, and sandbox unpacking.</li>
-                <li><code>HARDWARE</code> — UART/JTAG probing, SPI flash dumping, and embedded IoT firmware emulation.</li>
-                <li><code>TOOLS</code> — Custom scripts, automation utilities, and developer/RE tooling notes.</li>
-                <li><code>SYSTEMS</code> — Linux internals, OS architecture, networking, and general engineering deep dives.</li>
-              </ul>
-
-              <h2>0x0040 // Workbench &amp; Tooling</h2>
-              <p>Primary lab stack includes Ghidra, Binary Ninja, IDA, GDB/pwndbg, Frida, QEMU, Python, Rust, and C.</p>
-
-              <h2>0x0080 // Identity &amp; Contact</h2>
-              <div class="code-pre-box">
-                <div class="code-pre-top">
-                  <span>identity_and_pgp.txt</span>
-                </div>
-                <pre>{`Handle   : ${SITE.handle}
-GitHub   : ${SITE.links.github}
-X/Twitter: ${SITE.links.x}
-PGP      : ${SITE.pgp}
-RSS      : ${SITE.url}/rss.xml`}</pre>
-              </div>
-            </main>
-
-            <aside class="ide-minimap sticky-minimap" id="aboutMinimap" title="Click or drag to scroll">
-              <div class="mm-label">MINIMAP</div>
-              {Array.from({ length: 64 }).map((_, i) => (
-                <div
-                  class={`mm-bar ${i % 8 === 2 ? 'hi' : ''}`}
-                  style={`width:${38 + ((i * 19) % 52)}%`}
-                ></div>
-              ))}
-              <div class="mm-lens" id="aboutLens"></div>
-            </aside>
-          </div>
+      <div class="about-profile-card">
+        <img
+          class="about-avatar"
+          src={SITE.avatar}
+          alt={`${SITE.fullName} (${SITE.handle})`}
+          width="196"
+          height="196"
+          loading="eager"
+        />
+        <div>
+          <div class="about-profile-name">{SITE.fullName}</div>
+          <div class="about-profile-role">{SITE.role}</div>
+          <div class="about-profile-sub">Vulnerability &amp; Malware Researcher</div>
         </div>
       </div>
-    </section>
+
+      <div class="rail-block">
+        <div class="rail-heading">Identity</div>
+        <div class="rail-meta">
+          <div><strong>{SITE.handle}</strong></div>
+          <div><span>Author:</span> {SITE.author}</div>
+          <div><span>Feed:</span> <a href="/rss.xml" style="color:var(--accent);">/rss.xml</a></div>
+          <div><span>Index:</span> <a href="/llms.txt" style="color:var(--accent);">/llms.txt</a></div>
+        </div>
+      </div>
+
+      <div class="rail-block">
+        <div class="rail-heading">PGP Key</div>
+        <div class="rail-meta" style="font-size:11.5px;margin-bottom:8px;">{SITE.pgp}</div>
+        <button
+          class="btn-inline"
+          type="button"
+          data-copy-text={SITE.pgp}
+          data-copy-label="PGP fingerprint copied"
+        >
+          Copy Fingerprint
+        </button>
+      </div>
+
+      <div class="rail-block">
+        <div class="rail-heading">Links</div>
+        <ul class="rail-dossiers">
+          <li><a href={SITE.links.github} target="_blank" rel="noopener">GitHub (@nighthawkk) &#x2197;</a></li>
+          <li><a href={SITE.links.x} target="_blank" rel="noopener">X (@Nighthawk0110) &#x2197;</a></li>
+          <li><a href={SITE.links.linkedin} target="_blank" rel="noopener">LinkedIn &#x2197;</a></li>
+        </ul>
+      </div>
+    </aside>
+
+    <article class="article-col">
+      <header class="article-header">
+        <div class="kicker">ROOT // ABOUT.MD // {SITE.handle}</div>
+        <h1 class="article-title">{SITE.fullName}</h1>
+        <p class="article-lead">{SITE.role}. {SITE.tagline}</p>
+        <div class="tag-row" style="margin-bottom:0;">
+          <span class="tag-chip">Reverse Engineering</span>
+          <span class="tag-chip">Android Internals</span>
+          <span class="tag-chip">Malware Analysis</span>
+          <span class="tag-chip">Hardware &amp; IoT</span>
+          <span class="tag-chip">Security Tools</span>
+          <span class="tag-chip">Systems Internals</span>
+        </div>
+      </header>
+
+      <div class="article-body">
+        <h2>0x0000 // Focus Areas</h2>
+        <ul>
+          <li><code>REV-ENG</code> — Stripped ARM64/ARMv7 ELF analysis, <code>JNI_OnLoad</code> / <code>RegisterNatives</code> recovery, OLLVM deobfuscation, and static/dynamic analysis in Ghidra, IDA Pro, and Binary Ninja.</li>
+          <li><code>HACKING</code> — Offensive security research, Android privilege escalation, redaction forensics, exploit primitives, and CTF write-ups.</li>
+          <li><code>MALWARE</code> — Payload deobfuscation, loader analysis, C2 extraction, runtime hooking (Frida, Dobby), and sandbox unpacking.</li>
+          <li><code>HARDWARE</code> — UART/JTAG probing, SPI flash dumping, and embedded IoT firmware analysis.</li>
+          <li><code>TOOLS</code> — Open-source security utilities, MCP servers, and reproducible research harnesses.</li>
+          <li><code>SYSTEMS</code> — Linux internals, distributed storage systems, networking, and engineering deep dives.</li>
+        </ul>
+
+        <h2>0x0040 // Workbench &amp; Tooling</h2>
+        <p>
+          Primary lab stack includes Ghidra, IDA Pro, Binary Ninja, Jadx, Frida, Dobby,
+          GDB/pwndbg, QEMU, Wireshark, ADB, Python, C/C++, Kotlin, TypeScript, and Astro.
+        </p>
+
+        <h2>0x0080 // Open-Source Lab</h2>
+        <div class="ledger-list" style="margin:14px 0 24px;">
+          {OPEN_SOURCE_TOOLS.map((tool) => (
+            <a class="ledger-item" href={tool.url} target="_blank" rel="noopener" style="text-decoration:none;">
+              <div class="ledger-item-head">
+                <span class="ledger-item-name">{tool.name}</span>
+                <span class="ledger-item-tag">{tool.tag} &#x2197;</span>
+              </div>
+              <p class="ledger-item-desc" style="margin-bottom:0;">{tool.desc}</p>
+            </a>
+          ))}
+        </div>
+
+        <h2>0x00C0 // Research Labs &amp; Atlases</h2>
+        <div class="ledger-list" style="margin:14px 0 24px;">
+          {RESEARCH_LABS.map((lab) => (
+            <a class="ledger-item" href={lab.url} target="_blank" rel="noopener" style="text-decoration:none;">
+              <div class="ledger-item-head">
+                <span class="ledger-item-name">{lab.name}</span>
+                <span class="ledger-item-tag">{lab.tag} &#x2197;</span>
+              </div>
+              <p class="ledger-item-desc" style="margin-bottom:0;">{lab.desc}</p>
+            </a>
+          ))}
+        </div>
+
+        <h2>0x0100 // Identity &amp; Independence</h2>
+        <p>
+          All write-ups, research artifacts, and open-source repositories published here are
+          personal, independent work and represent my own views—not those of my employer.
+        </p>
+
+        <div class="code-pre-box">
+          <div class="code-pre-top">
+            <span>identity_and_pgp.txt</span>
+          </div>
+          <pre>{`Name     : ${SITE.fullName}
+Role     : ${SITE.role}
+Handle   : ${SITE.handle}
+GitHub   : ${SITE.links.github}
+X/Twitter: ${SITE.links.x}
+LinkedIn : ${SITE.links.linkedin}
+PGP      : ${SITE.pgp}
+RSS      : ${SITE.url}/rss.xml`}</pre>
+        </div>
+      </div>
+    </article>
   </div>
 </BaseLayout>
-
-<script>
-  import { bindMinimap } from '../scripts/minimap';
-
-  bindMinimap(
-    document.getElementById('aboutMinimap'),
-    document.getElementById('aboutLens'),
-    window
-  );
-</script>

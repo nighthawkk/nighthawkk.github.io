@@ -20,103 +20,102 @@ export async function getStaticPaths() {
 }
 
 const { post, allPosts, prevPost, nextPost } = Astro.props;
-const { Content } = await render(post);
-const groups = ['REV-ENG', 'HACKING', 'MALWARE', 'HARDWARE', 'TOOLS', 'SYSTEMS'] as const;
+const { Content, headings } = await render(post);
+const tocHeadings = headings.filter((h) => h.depth >= 2 && h.depth <= 3);
 const rawMarkdown = `# ${post.data.title}\n\n${post.body ?? ''}`;
+const dateStr = post.data.date.toISOString().slice(0, 10);
 ---
 
 <BaseLayout title={`${post.data.title} // ${SITE.handle}`} description={post.data.description}>
-  <div class="page-shell">
-    <section class="ide-section" style="margin-top:0;">
-      <div class="ide-bezel">
-        <div class="ide-window">
-          <div class="ide-bar">
-            <span>~/nighthawk-blog/{post.data.folder}/{post.id}</span>
-            <div class="ide-shortcuts">
-              <a class="key-btn" href="/">&larr; Home</a>
-              <button class="key-btn" type="button" id="copyMdBtn">Copy as .md</button>
-              <button class="key-btn" type="button" data-open-cmd>Ctrl+K</button>
-              <button class="key-btn" type="button" data-open-term>Ctrl+J</button>
-            </div>
-          </div>
+  <div class="reader-layout">
+    <aside class="reader-rail" aria-label="Article navigation">
+      <a class="rail-back" href="/#index">&larr; Back to Research Index</a>
 
-          <div class="ide-grid">
-            <aside class="ide-tree">
-              <div class="tree-dir">NAVIGATION</div>
-              <a class="tree-file" href="/">
-                <span class="tree-name">&larr; INDEX / FOLDERS</span>
-                <span style="opacity:0.5;">HOME</span>
-              </a>
-              <a class="tree-file" href="/about/">
-                <span class="tree-name">ABOUT.MD</span>
-                <span style="opacity:0.5;">INFO</span>
-              </a>
-
-              {groups.map((grp) => {
-                const list = allPosts.filter((p) => p.data.folder === grp);
-                if (!list.length) return null;
-                return (
-                  <div>
-                    <div class="tree-dir">{grp}/</div>
-                    {list.map((p) => (
-                      <a class={`tree-file ${p.id === post.id ? 'active' : ''}`} href={`/posts/${p.id}/`}>
-                        <span class="tree-name">{p.id}</span>
-                        <span style="opacity:0.55;flex-shrink:0;">{p.data.arch}</span>
-                      </a>
-                    ))}
-                  </div>
-                );
-              })}
-            </aside>
-
-            <main class="ide-pane full-post" id="postPane">
-              <div class="micro-label">
-                {post.data.folder} // {post.data.code} // {post.data.arch} // {post.data.date.toISOString().slice(0, 10)} // {post.data.readTime} read
-              </div>
-              <h1>{post.data.title}</h1>
-              <p style="font-size:16.5px;color:#A1A1AA;">{post.data.description}</p>
-              <div class="tag-row">
-                {post.data.tags.map((tag) => <span class="tag-chip">{tag}</span>)}
-              </div>
-
-              <div id="articleContent">
-                <Content />
-              </div>
-
-              <div class="post-nav-foot">
-                {prevPost ? (
-                  <a class="key-btn" href={`/posts/${prevPost.id}/`}>
-                    &larr; {prevPost.data.code}: {prevPost.data.title}
-                  </a>
-                ) : (
-                  <span></span>
-                )}
-                {nextPost && (
-                  <a class="key-btn" href={`/posts/${nextPost.id}/`}>
-                    {nextPost.data.code}: {nextPost.data.title} &rarr;
-                  </a>
-                )}
-              </div>
-            </main>
-
-            <aside class="ide-minimap sticky-minimap" id="postMinimap" title="Click or drag to scroll">
-              <div class="mm-label">MINIMAP</div>
-              {Array.from({ length: 64 }).map((_, i) => (
-                <div
-                  class={`mm-bar ${i % 9 === 2 ? 'hi' : ''}`}
-                  style={`width:${36 + ((i * 21) % 56)}%`}
-                ></div>
-              ))}
-              <div class="mm-lens" id="postLens"></div>
-            </aside>
-          </div>
+      <div class="rail-block">
+        <div class="rail-heading">Dossier</div>
+        <div class="rail-meta">
+          <div><strong>{post.data.code}</strong> &middot; {post.data.arch}</div>
+          <div><span>Folder:</span> {post.data.folder}</div>
+          <div><span>Published:</span> {dateStr}</div>
+          <div><span>Length:</span> {post.data.readTime} read</div>
+        </div>
+        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn-inline" type="button" id="copyMdBtn">Copy as .md</button>
+          <button class="btn-inline" type="button" data-open-cmd>Ctrl+K</button>
         </div>
       </div>
-    </section>
+
+      {tocHeadings.length > 0 && (
+        <div class="rail-block">
+          <div class="rail-heading">Sections</div>
+          <ul class="rail-toc" id="articleToc">
+            {tocHeadings.map((h) => (
+              <li class={`toc-depth-${h.depth}`}>
+                <a href={`#${h.slug}`} data-toc-slug={h.slug}>{h.text}</a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div class="rail-block">
+        <div class="rail-heading">Archive</div>
+        <ul class="rail-dossiers">
+          {allPosts.map((p) => (
+            <li>
+              <a
+                href={`/posts/${p.id}/`}
+                class={p.id === post.id ? 'active' : ''}
+              >
+                <small>{p.data.code} &middot; {p.data.arch}</small>
+                {p.data.title}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </aside>
+
+    <article class="article-col">
+      <header class="article-header">
+        <div class="kicker">
+          {post.data.folder} // {post.data.code} // {post.data.arch}
+        </div>
+        <h1 class="article-title">{post.data.title}</h1>
+        <p class="article-lead">{post.data.description}</p>
+        <div class="tag-row" style="margin-bottom:0;">
+          {post.data.tags.map((tag) => (
+            <span class="tag-chip">{tag}</span>
+          ))}
+        </div>
+      </header>
+
+      <div class="article-body" id="articleContent">
+        <Content />
+      </div>
+
+      <nav class="post-nav-foot" aria-label="Adjacent write-ups">
+        {prevPost ? (
+          <a class="post-nav-card" href={`/posts/${prevPost.id}/`}>
+            <div class="post-nav-dir">&larr; {prevPost.data.code}</div>
+            <div class="post-nav-title">{prevPost.data.title}</div>
+          </a>
+        ) : (
+          <span></span>
+        )}
+        {nextPost && (
+          <a class="post-nav-card" href={`/posts/${nextPost.id}/`} style="text-align:right;">
+            <div class="post-nav-dir">{nextPost.data.code} &rarr;</div>
+            <div class="post-nav-title">{nextPost.data.title}</div>
+          </a>
+        )}
+      </nav>
+    </article>
   </div>
 </BaseLayout>
 
 <script define:vars={{ rawMarkdown }}>
+  // Inject copy button into every rendered code block
   document.querySelectorAll('#articleContent pre').forEach((pre) => {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -124,27 +123,41 @@ const rawMarkdown = `# ${post.data.title}\n\n${post.body ?? ''}`;
     btn.textContent = 'Copy';
     btn.addEventListener('click', () => {
       const code = pre.querySelector('code')?.innerText ?? pre.innerText;
-      navigator.clipboard.writeText(code).catch(() => {});
+      navigator.clipboard?.writeText(code).catch(() => {});
       btn.textContent = 'Copied!';
       setTimeout(() => { btn.textContent = 'Copy'; }, 1300);
     });
     pre.appendChild(btn);
   });
 
+  // Copy full post markdown
   const copyMdBtn = document.getElementById('copyMdBtn');
   copyMdBtn?.addEventListener('click', () => {
-    navigator.clipboard.writeText(rawMarkdown).catch(() => {});
+    navigator.clipboard?.writeText(rawMarkdown).catch(() => {});
     copyMdBtn.textContent = 'Copied .md!';
-    setTimeout(() => { copyMdBtn.textContent = 'Copy as .md'; }, 1400);
+    if (window.__showToast) window.__showToast('Markdown copied to clipboard');
+    setTimeout(() => { copyMdBtn.textContent = 'Copy as .md'; }, 1500);
   });
-</script>
 
-<script>
-  import { bindMinimap } from '../../scripts/minimap';
+  // Highlight active TOC heading while scrolling
+  const tocLinks = Array.from(document.querySelectorAll('#articleToc a'));
+  if (tocLinks.length > 0 && 'IntersectionObserver' in window) {
+    const map = new Map(tocLinks.map((a) => [a.getAttribute('data-toc-slug'), a]));
+    const headings = Array.from(document.querySelectorAll('#articleContent h2, #articleContent h3'));
 
-  bindMinimap(
-    document.getElementById('postMinimap'),
-    document.getElementById('postLens'),
-    window
-  );
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            tocLinks.forEach((a) => a.classList.remove('active'));
+            const match = map.get(entry.target.id);
+            if (match) match.classList.add('active');
+          }
+        });
+      },
+      { rootMargin: '-18% 0px -70% 0px', threshold: 0 }
+    );
+
+    headings.forEach((h) => observer.observe(h));
+  }
 </script>
