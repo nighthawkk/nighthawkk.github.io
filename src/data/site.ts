@@ -15,7 +15,7 @@ export const SITE = {
   author: 'nighthawkk',
   pgp: '4F9A 8C11 E02B 9912 77AC',
   disciplines: 'REV-ENG / HACKING / MALWARE / HARDWARE / TOOLS / SYSTEMS',
-  statusText: 'LATEST WRITE-UP: DOC-001 // GITHUB UNDER THE HOOD',
+  statusText: 'LATEST WRITE-UP: DOC-003 // JNISLEUTH-MCP (ARM64 JNI)',
   links: {
     github: 'https://github.com/nighthawkk',
     x: 'https://x.com/nighthawk',

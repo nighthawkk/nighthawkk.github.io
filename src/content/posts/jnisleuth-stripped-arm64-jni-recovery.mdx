@@ -1,0 +1,210 @@
+---
+title: "JNISleuth-MCP: Reconstructing Stripped ARM64 JNI, OLLVM BR X8 & Cross-Boundary Malware"
+description: "How JNISleuth-MCP recovers hidden RegisterNatives bindings from sectionless RELR ELFs, patches OLLVM CSEL+BR X8 dispatchers, micro-emulates JNI_OnLoad, and bridges Jadx, Ghidra, and IDA Pro 9.0 over MCP."
+date: 2026-12-18
+folder: "REV-ENG"
+series: "re-malware"
+arch: "ARM64 / JNI"
+code: "DOC-003"
+readTime: "13 min"
+tags: ["Reverse Engineering", "Android", "ARM64", "JNI", "OLLVM", "Ghidra", "IDA Pro", "MCP"]
+draft: false
+snippet: |
+  jnisleuth scan --apk sample.apk
+    ├─► ELF/RELR     (PT_DYNAMIC + SHT_RELR -> JNINativeMethod triplets)
+    ├─► OLLVM BR X8  (CSEL/jump-table -> direct B.<cond> / B patch)
+    ├─► ARM64 Emu    (.init_array + JNI_OnLoad -> synthetic JNIEnv* trap)
+    └─► Ghidra/IDA9  (233-slot JNIEnv* typing + Jadx/C MCP bridge)
+---
+import Callout from '../../components/Callout.astro';
+
+Static Android reverse engineering hits a brick wall the moment core logic crosses into native code. Modern malware droppers and commercial packers export zero `Java_*` symbols, strip ELF section headers, pack relocations with `SHT_RELR`, register methods dynamically via `RegisterNatives` inside an OLLVM-flattened `JNI_OnLoad`, and force you to stare at raw `(**(code **)(*param_1 + 0x548))(param_1, param_4, 0)` pointer arithmetic in Ghidra or IDA.
+
+You end up bouncing between three disconnected silos: Jadx for DEX callers, a manual Python script or Frida hook just to map native offsets back to Java signatures, and a decompiler with untyped `long *param_1` parameters and shattered control-flow graphs.
+
+[`JNISleuth-MCP`](https://github.com/nighthawkk/JNISleuth-MCP) collapses that workflow into one deterministic pipeline—from stripped, sectionless ARM64 `.so` parsing and OLLVM `BR X8` patching to dual-engine `JNI_OnLoad` micro-emulation, stealth Dobby collection, 233-slot `JNIEnv*` re-typing in Ghidra and IDA Pro 9.0, and a unified Model Context Protocol (MCP) server bridging Jadx with native decompilation.
+
+<Callout label="REPOSITORY & ARTIFACTS">
+  Source code and documentation live at <a href="https://github.com/nighthawkk/JNISleuth-MCP" target="_blank" rel="noopener">github.com/nighthawkk/JNISleuth-MCP</a> (latest tagged release: <a href="https://github.com/nighthawkk/JNISleuth-MCP/releases/tag/v0.4.0" target="_blank" rel="noopener">v0.4.0</a>). All bundled samples referenced here (<code>examples/obfuscated_jni_sample.apk</code>, <code>examples/libcore-crypto.so</code>, and <code>samples/banker_dropper.apk</code>) are synthetic research test binaries.
+</Callout>
+
+## 0x0000 // The Cross-Boundary Blind Spot
+
+To trace an Android native call end to end, every layer between Dalvik bytecode and AArch64 machine code has to stay synchronized:
+
+```text
+Target APK / Split-APK (.apks / .xapk) + Stripped lib/*.so (ARM64)
+  │
+  ├─► Stage 1: Harvester
+  │     ├─ Static ELF & DEX Scanner   (PT_DYNAMIC, SHT_RELR, JNINativeMethod triplets)
+  │     ├─ OLLVM BR X8 Resolver       (CSEL / jump-table -> direct B.<cond> / B patch)
+  │     ├─ ARM64 Micro-Emulator       (Unicorn or zero-dep PureArm64Emulator)
+  │     └─ Stealth Dobby Agent        (C++20 mid-function RegisterNatives hook)
+  │
+  ├─► Stage 2: Disassembler Sync
+  │     ├─ Ghidra 11+ Headless/GUI    (ResolveJNIBridge.py — 233-slot JNIEnv* table)
+  │     └─ IDA Pro 9.0 idalib/idat64  (ResolveJNIBridge_IDA.py — C til + fl_JN xrefs)
+  │
+  └─► Stage 3: Unified Surface
+        ├─ FastMCP Server             (stdio + Streamable HTTP/SSE + untrusted tags)
+        └─ JNISleuth Studio           (Zero-CDN HTML report + local web workbench)
+```
+
+![JNISleuth-MCP CLI recovery, OLLVM BR X8 patch, and Before vs After Ghidra/IDA Pro 9.0 decompilation](/images/jnisleuth/jnisleuth_readme_demo.png)
+
+*Figure 1: CLI static + dynamic `RegisterNatives` recovery, OLLVM `BR X8` patching, and before/after decompiler output across Ghidra and IDA Pro 9.0.*
+
+## 0x0040 // Stage 1: Sectionless ELFs, SHT_RELR & JNINativeMethod Triplets
+
+When an Android library calls `RegisterNatives`, it passes an array of `JNINativeMethod` structs—each a 24-byte triplet on ARM64: `{const char *name, const char *signature, void *fnPtr}`. Normally, static analysis walks `.rodata` or `.data.rel.ro` sections to spot those arrays. Two things break naive scanners on modern NDK binaries and packed malware:
+
+1. **Bitmap-packed `RELR` relocations.** Starting with Android NDK r21+, toolchains emit `SHT_RELR` / `DT_RELR` (and Android-specific `SHT_ANDROID_RELR` / `DT_ANDROID_RELR`) instead of verbose `R_AARCH64_RELATIVE` entries. In `elf_scanner.py`, `ElfBinary._parse_relr_table` decodes these packed 64-bit streams directly: an **even** entry (`entry & 1 == 0`) sets the base virtual address `where`, and an **odd** entry carries a 63-bit bitmap (`entry >> 1`) where each set bit flags a subsequent pointer slot (`where + bit * word_size`) to relocate against the raw word stored at that offset.
+2. **Stripped section headers (`e_shnum == 0`).** The Linux and Android dynamic linkers do not need section headers at runtime—only program headers. Packers routinely zero out `e_shoff` and `e_shnum` to blind section-based scripts. `ElfBinary._parse_pt_dynamic` always inspects the `PT_DYNAMIC` segment to recover `DT_SYMTAB`, `DT_STRTAB`, `DT_RELA` / `DT_REL` / `DT_RELR`, and `DT_INIT_ARRAY`. When no `.rodata` or `.data.rel.ro` sections exist, `scan_elf_jni_triplets` in `static_heuristic.py` falls back directly to non-executable `PT_LOAD` segments.
+
+With relocations and segments resolved, the sliding-window scanner advances over candidate tables:
+
+- Reads three consecutive pointers (`name_ptr`, `sig_ptr`, `fn_ptr`) through the decoded relocation map.
+- Verifies `name_ptr` resolves to a valid Java identifier, `sig_ptr` matches a legal JNI method descriptor, and `fn_ptr` points inside an executable segment (`PF_X`).
+- On `armeabi-v7a`, clears the Thumb LSB bit (`fn_ptr & ~1`) before translating virtual addresses to deterministic file offsets.
+- Correlates recovered triplets against every `native` method declaration extracted from `classes*.dex` by `dex_parser.py`.
+
+## 0x0080 // Breaking OLLVM Flattening: Resolving CSEL + BR X8 in JNI_OnLoad
+
+When `JNINativeMethod` tables are assembled piecemeal or hidden behind obfuscation, the first target is almost always a control-flow-flattened `JNI_OnLoad`. Instead of clean `B.<cond>` edges, OLLVM lowers state transitions into a state-variable comparison, a conditional select (`CSEL`), and an indirect branch (`BR X8`)—turning Hex-Rays and Ghidra into a flat switchless tangle.
+
+`ollvm_resolver.py` automates discovery, resolution, and patching without needing a full symbolic execution engine:
+
+1. **Candidate discovery (`discover_ollvm_candidate_offsets`).** It prioritizes the exported `JNI_OnLoad` symbol, then `.init_array` / `DT_INIT_ARRAY` constructor targets, and finally scans `.text` (or executable `PT_LOAD` segments) for ARM64 `BR Xn` instructions (`(insn & 0xFFFFFC1F) == 0xD61F0000`).
+2. **Concrete state & constant propagation.** Walking instruction-by-instruction across `ADR`, `ADRP`+`ADD`, `MOVZ`/`MOVK`, `MOV`, `CMP`, `CSEL Xd, Xn, Xm, cond` (`0x9A800000`), and indexed jump-table loads (`LDR Xt, [Xn, Xm, LSL #3]`), it tracks concrete register targets and records state blocks that dereference `JNIEnv* + 0x6b8` (`RegisterNatives`).
+3. **Direct branch patching & IDA xrefs.** For resolved `CSEL` + `BR Xn` pairs, it encodes direct ARM64 instructions in place: `B.<cond> <true_va>` (`0x54000000 | (imm19 << 5) | cond`) at the `CSEL` site and `B <false_va>` (`0x14000000 | imm26`) at the `BR Xn` site. For analysts who prefer not to modify bytes on disk, `ResolveJNIBridge_IDA.py` attaches explicit `ida_xref.add_cref(site_ea, target_ea, ida_xref.fl_JN | ida_xref.XREF_USER)` edges so IDA recovers the dispatcher CFG cleanly.
+
+```asm
+; Before — OLLVM flattened dispatcher (CSEL + indirect BR X8)
+0x0012a4: cmp   w9, #0x42
+0x0012a8: adrp  x10, #0x1000
+0x0012ac: add   x10, x10, #0x340   ; true_va  = 0x001340
+0x0012b0: adrp  x11, #0x1000
+0x0012b4: add   x11, x11, #0x410   ; false_va = 0x001410
+0x0012b8: csel  x8, x10, x11, eq
+0x0012bc: br    x8
+
+; After — patched direct branches (in-place .deobf.so)
+0x0012b8: b.eq  0x001340
+0x0012bc: b     0x001410
+```
+
+## 0x00C0 // When Static Tables Vanish: Dual-Engine ARM64 Emulation & Stealth Dobby
+
+Static scanning cannot recover `JNINativeMethod` entries or C2 strings that are XOR-decrypted in `.init_array` or assembled on the stack inside `JNI_OnLoad`. `JNISleuth-MCP` handles this in two escalating tiers:
+
+### Tier 1: Device-Free ARM64 Micro-Emulation (`emulator.py`)
+
+Before touching an emulator or physical phone, `JNISleuth-MCP` runs `.init_array` constructors and `JNI_OnLoad` in a synthetic userspace sandbox. It supports two interchangeable backends:
+
+- **Unicorn Engine** (`pip install jnisleuth-mcp[emulate]`) for full AArch64 ISA fidelity.
+- **`PureArm64Emulator`**, a zero-dependency pure-Python ARM64 fallback covering the core instructions emitted by `.init_array` string decryptors and stack-built `RegisterNatives` routines.
+
+Both backends map the binary under the same synthetic ABI layout and wire up trampoline stubs for `JavaVM*` and `JNIEnv*`:
+
+```text
+IMAGE_BASE     = 0x0010_0000   (ELF PT_LOAD segments)
+JNI_MEM_BASE   = 0x5000_0000   (JavaVM*, JNIEnv*, vtables)
+VM_TRAMP_BASE  = 0x5001_0000   (GetEnv trap)
+ENV_TRAMP_BASE = 0x5002_0000   (FindClass, RegisterNatives, NewStringUTF, Get*MethodID)
+HEAP_BASE      = 0x6000_0000
+HANDLE_BASE    = 0x6800_0000
+STACK_BASE     = 0x7000_0000   (1 MiB stack)
+```
+
+After execution hits `STOP_PC` (`0x500f_0000`), `emulator.py` diffs every writable `PT_LOAD` segment (`PF_W`) against its pre-execution snapshot to capture decrypted strings alongside intercepted `RegisterNatives` bindings and any inline syscalls triggered along the way.
+
+### Tier 2: Stealth Native Collector via Dobby (`agent-native/src/jni_hook.cpp`)
+
+Heavily protected malware samples demand a live ART runtime and abort the moment they spot `frida-agent.so` in `/proc/self/maps`, `gum-js-loop` threads, or patched prologues in `libc.so`.
+
+The optional C++20 native collector (`agent-native/`) drops Frida entirely in favor of **Dobby** inline hooks:
+
+- Places mid-function hooks along the `RegisterNatives` dispatch path instead of overwriting stub prologues.
+- Resolves the opaque `jclass` handle back to a human-readable class name inside `resolve_jclass_name` using `GetObjectClass` → `GetMethodID("getName", "()Ljava/lang/String;")` → `CallObjectMethod`.
+- Subtracts the runtime ASLR slide via `dladdr()` and linker `soinfo` traversal, writing deterministic file offsets (`libcore.so+0x003f10`) into `/data/local/tmp/register_natives.json` even if the packer unmaps ELF section headers post-load.
+
+## 0x0100 // Re-Typing the 233-Slot JNIEnv* VTable & Inline SVC #0 Alerts
+
+Once you know *where* each native method lives, raw decompiler output is still painful to read until `JNIEnv*` (the 233-slot `JNINativeInterface` pointer table) is applied. Here are the high-signal ARM64 byte offsets defined in `vtable_analyzer.py`:
+
+| ARM64 Offset | Slot | `JNIEnv*` API | Typical Malware / RE Signal |
+| :--- | ---: | :--- | :--- |
+| `+0x030` | 6 | `FindClass` | Reflection target lookup / dynamic loader class |
+| `+0x108` | 33 | `GetMethodID` | Native-to-Java callback resolution |
+| `+0x548` | 169 | `GetStringUTFChars` | Reading keys, URLs, or payloads passed from Java |
+| `+0x550` | 170 | `ReleaseStringUTFChars` | Cleanup paired with `+0x548` |
+| `+0x5c0` | 184 | `GetByteArrayElements` | In-place decryption / payload buffer access |
+| `+0x6b8` | 215 | `RegisterNatives` | Dynamic binding site inside `JNI_OnLoad` |
+
+Applying those types in headless Ghidra (`ResolveJNIBridge.py`) or IDA Pro 9.0 (`ResolveJNIBridge_IDA.py` via `idalib` / `idat64` calling `ida_typeinf.idc_parse_types`, `idc.SetType`, and Hex-Rays decompilation) turns opaque vtable math into readable C immediately.
+
+**Before `JNISleuth-MCP` (`FUN_000123c8`):**
+
+```c
+long FUN_000123c8(long *param_1, undefined8 param_2, undefined8 param_3, undefined8 param_4) {
+  char *pcVar1;
+  long lVar2;
+  pcVar1 = (char *)(**(code **)(*param_1 + 0x548))(param_1, param_4, 0);
+  lVar2 = (**(code **)(*param_1 + 0x5c0))(param_1, param_3, 0);
+  sub_00014a00(lVar2, pcVar1);
+  (**(code **)(*param_1 + 0x550))(param_1, param_4, pcVar1);
+  return param_3;
+}
+```
+
+**After `JNISleuth-MCP` (`Java_com_dropper_Core_decryptPayload`):**
+
+```c
+jbyteArray Java_com_dropper_Core_decryptPayload(
+    JNIEnv *env, jobject thiz, jbyteArray encryptedData, jstring rc4KeyStr)
+{
+  const char *key_utf = (*env)->GetStringUTFChars(env, rc4KeyStr, NULL);
+  jbyte *payload_bytes = (*env)->GetByteArrayElements(env, encryptedData, NULL);
+  rc4_crypt_buffer(payload_bytes, key_utf);
+  (*env)->ReleaseStringUTFChars(env, rc4KeyStr, key_utf);
+  return encryptedData;
+}
+```
+
+To catch anti-analysis tricks that bypass `libc` hooks altogether, `vtable_analyzer.py` also scans ARM64 bodies for inline `SVC #0` instructions while tracking the `x8` syscall immediate—flagging calls such as `openat` (`#56`), `ptrace` (`#117`), `connect` (`#203`), and `memfd_create` (`#279`) right beside the reconstructed C view.
+
+## 0x0140 // Bridging Jadx, Ghidra & IDA Over MCP (and Air-Gapped Studio)
+
+Everything above is exposed through a model-agnostic FastMCP server (`src/jnisleuth/mcp_server.py`) supporting `stdio` JSON-RPC 2.0, Streamable HTTP/SSE (`--transport http --port 8766`), and native OpenAI/Gemini tool-schema export (`jnisleuth llm-tools`):
+
+- **`resolve_apk_jni_map`** — DEX `native` declarations correlated to ELF file offsets (exports, static triplets, or Dobby trace JSON).
+- **`get_cross_boundary_slice`** — Unified Java caller (Jadx) plus typed C/ARM64 implementation (Ghidra/IDA) in one tool call.
+- **`trace_jni_upcalls`** — Enumerates native-to-Java reflection callbacks (`FindClass`, `GetMethodID`, `Call*Method`, `SetByteArrayRegion`).
+- **`sync_ghidra_jni_types` / `sync_ida_jni_types`** — Pushes the 233-slot `JNINativeInterface` header, function prototypes, and OLLVM `fl_JN` xrefs directly into `.gpr` or `.i64` projects.
+- **`resolve_ollvm_indirect_branches`** — Auto-discovers and patches `CSEL` + `BR X8` and `.rodata` jump-table dispatchers.
+- **`extract_jni_onload_strings` / `emulate_jni_onload`** — Dumps stack, XOR, and runtime-decrypted strings. Because malware authors can embed adversarial instructions inside `.so` strings, every returned payload is explicitly flagged with `untrusted_binary_strings: true` so connected agents treat binary strings as untrusted data rather than instructions.
+- **`generate_html_report`** — Emits a single self-contained, zero-CDN **JNISleuth Studio** HTML artifact safe for air-gapped analysis VMs.
+
+![JNISleuth Studio interactive cross-boundary bridge view](/images/jnisleuth/jnisleuth_studio_ui.png)
+
+*Figure 2: JNISleuth Studio's offline cross-boundary workbench pairing Java callers, before/after C typing, clickable `JNIEnv*` upcall pills, and inline `SVC #0` syscall alerts.*
+
+### Quickstart (Zero-Install Python 3.10+)
+
+```bash
+# 1. Static + heuristic scan and standalone offline HTML report
+PYTHONPATH=src python3 -m jnisleuth scan --apk examples/obfuscated_jni_sample.apk --html-report jnisleuth_report.html
+
+# 2. Auto-discover, resolve, and patch OLLVM CSEL + BR X8 dispatchers
+PYTHONPATH=src python3 -m jnisleuth deobfuscate --so examples/libcore-crypto.so --offset auto --patch-out examples/libcore-crypto.deobf.so
+
+# 3. Micro-emulate .init_array + JNI_OnLoad (Unicorn or pure-ARM64 fallback)
+PYTHONPATH=src python3 -m jnisleuth emulate --so examples/libcore-crypto.so --engine auto
+
+# 4. Serve Streamable HTTP MCP endpoint for remote or containerized agents
+PYTHONPATH=src python3 -m jnisleuth mcp --transport http --port 8766
+```
+
+<Callout label="ANALYST NOTE">
+  The goal isn't to replace Ghidra, IDA, or an analyst's judgment—it's to eliminate the repetitive bookkeeping before real reverse engineering even starts. Stop calculating <code>JNIEnv*</code> vtable offsets by hand and let deterministic ELF/OLLVM recovery feed clean, typed context into both your disassembler and your LLM workflow. Full source and Docker setup: <a href="https://github.com/nighthawkk/JNISleuth-MCP" target="_blank" rel="noopener">github.com/nighthawkk/JNISleuth-MCP</a>.
+</Callout>
